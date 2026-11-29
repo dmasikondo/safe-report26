@@ -67,7 +67,7 @@
         </div>
         <div class="flex items-center gap-3 px-4 py-3">
             <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400 w-24 shrink-0">Submitted</span>
-            <span class="text-sm text-zinc-700 dark:text-zinc-300">{{ $report->created_at->format('d M Y, H:i') }} UTC</span>
+            <span class="text-sm text-zinc-700 dark:text-zinc-300">{{ $report->created_at->format('d M Y, H:i T') }}</span>
         </div>
     </div>
 

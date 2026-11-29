@@ -28,13 +28,13 @@
         </div>
         @if ($report->organisation_involved)
         <div class="flex items-center gap-4 px-5 py-3.5">
-            <span class="w-32 shrink-0 text-xs font-semibold uppercase tracking-wider text-zinc-400">Organisation</span>
+            <span class="w-32 shrink-0 text-xs font-semibold uppercase tracking-wider text-zinc-400">Person or office involved</span>
             <span class="text-sm text-zinc-700 dark:text-zinc-300">{{ $report->organisation_involved }}</span>
         </div>
         @endif
         <div class="flex items-center gap-4 px-5 py-3.5 bg-zinc-50 dark:bg-zinc-800/50">
             <span class="w-32 shrink-0 text-xs font-semibold uppercase tracking-wider text-zinc-400">Submitted</span>
-            <span class="text-sm text-zinc-700 dark:text-zinc-300">{{ $report->created_at->format('d M Y, H:i') }} UTC</span>
+            <span class="text-sm text-zinc-700 dark:text-zinc-300">{{ $report->created_at->format('d M Y, H:i T') }}</span>
         </div>
         <div class="flex items-center gap-4 px-5 py-3.5">
             <span class="w-32 shrink-0 text-xs font-semibold uppercase tracking-wider text-zinc-400">Last updated</span>

@@ -6,6 +6,7 @@ use App\Enums\ReportCategoryEnum;
 use App\Enums\ReportStatusEnum;
 use App\Models\Report;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class ReportTrackingTest extends TestCase
@@ -76,6 +77,29 @@ class ReportTrackingTest extends TestCase
             ->assertViewIs('report.status')
             ->assertSee($report->subject)
             ->assertSee($report->category->label());
+    }
+
+    public function test_status_page_labels_the_person_or_office_involved_as_on_the_form(): void
+    {
+        $report = $this->makeReport(['organisation_involved' => 'Head of Procurement']);
+
+        $this->post(route('report.track.submit'), ['token' => $report->tracking_token])
+            ->assertOk()
+            ->assertSee('Person or office involved')
+            ->assertSee('Head of Procurement')
+            ->assertDontSee('>Organisation<', escape: false);
+    }
+
+    public function test_status_page_shows_the_submitted_time_in_the_application_timezone(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-10 14:30', 'Africa/Harare'));
+
+        $report = $this->makeReport();
+
+        $this->post(route('report.track.submit'), ['token' => $report->tracking_token])
+            ->assertOk()
+            ->assertSee('10 Mar 2026, 14:30 CAT')
+            ->assertDontSee('UTC');
     }
 
     public function test_status_page_shows_timeline_steps(): void
