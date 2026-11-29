@@ -5,6 +5,7 @@
 
     $isTracking = request()->routeIs('report.track', 'report.track.submit');
     $isStaffArea = request()->routeIs('login', 'password.*', 'two-factor.*', 'verification.*');
+    $isSubmitting = request()->routeIs('report.create', 'report.store', 'report.submitted');
 @endphp
 
 <header class="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/90 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90">
@@ -29,12 +30,12 @@
                 <flux:icon.lock-closed variant="micro" class="size-4" />
                 Staff login
             </a>
-            @unless (request()->routeIs('report.create'))
-                <a href="{{ route('report.create') }}" class="hidden items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 md:inline-flex">
-                    <flux:icon.document-plus variant="micro" class="size-4" />
-                    Submit a report
-                </a>
-            @endunless
+            <a href="{{ route('report.create') }}"
+               @if ($isSubmitting) aria-current="page" @endif
+               class="hidden items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 md:inline-flex {{ $isSubmitting ? 'bg-brand-700 ring-2 ring-brand-300 ring-offset-2 dark:ring-offset-zinc-900' : 'bg-brand-600 hover:bg-brand-700' }}">
+                <flux:icon.document-plus variant="micro" class="size-4" />
+                Submit a report
+            </a>
         </nav>
     </div>
 </header>

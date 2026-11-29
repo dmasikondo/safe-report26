@@ -23,7 +23,8 @@
     <p class="text-xs font-medium text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mb-1">
         Step {{ $step }} of {{ $total }}
     </p>
-    <h2 class="text-xl font-semibold text-zinc-900 dark:text-white">
+    {{-- Focused on step change so screen readers announce the new step. --}}
+    <h2 id="step-{{ $step }}-title" tabindex="-1" class="text-xl font-semibold text-zinc-900 outline-none dark:text-white">
         {{ $title }}
     </h2>
     @if ($description)

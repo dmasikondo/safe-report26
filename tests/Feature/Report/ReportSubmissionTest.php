@@ -37,6 +37,36 @@ class ReportSubmissionTest extends TestCase
             ->assertSee('Submit a report');
     }
 
+    public function test_submission_form_marks_the_submit_nav_item_as_current_and_shows_a_page_heading(): void
+    {
+        $html = $this->get(route('report.create'))->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/<h1[^>]*>Submit a report<\/h1>/', $html);
+        $this->assertMatchesRegularExpression($this->currentSubmitLinkPattern(), $html);
+    }
+
+    public function test_the_submit_nav_item_is_not_current_on_other_pages(): void
+    {
+        $html = $this->get(route('report.track'))->assertOk()->getContent();
+
+        $this->assertDoesNotMatchRegularExpression($this->currentSubmitLinkPattern(), $html);
+    }
+
+    private function currentSubmitLinkPattern(): string
+    {
+        return '/href="'.preg_quote(route('report.create'), '/').'"\s+aria-current="page"/';
+    }
+
+    public function test_submission_form_has_a_quick_exit_to_the_configured_site(): void
+    {
+        config(['safereport.quick_exit_url' => 'https://weather.example.test']);
+
+        $this->get(route('report.create'))
+            ->assertOk()
+            ->assertSee('href="https://weather.example.test"', escape: false)
+            ->assertSee('Quick exit');
+    }
+
     public function test_valid_report_is_stored_and_redirects_to_confirmation(): void
     {
         $response = $this->post(route('report.store'), $this->validPayload());

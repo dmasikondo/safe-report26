@@ -55,4 +55,16 @@ return [
         'disk' => 'local',
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Quick exit
+    |--------------------------------------------------------------------------
+    |
+    | Where the "Quick exit" button on the report form sends someone who needs
+    | to leave the page in a hurry. Pick a neutral, commonly visited site.
+    |
+    */
+
+    'quick_exit_url' => env('SAFEREPORT_QUICK_EXIT_URL', 'https://www.google.com'),
+
 ];
