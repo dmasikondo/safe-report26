@@ -52,7 +52,7 @@
                 </a>
 
                 {{-- Track a report --}}
-                <div class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-7">
+                <div class="rounded-2xl border border-zinc-200 bg-white p-6 card-stack dark:border-zinc-800 dark:bg-zinc-900 sm:p-7">
                     <div class="flex items-start gap-4">
                         <span class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-gold-100 text-gold-800 dark:bg-gold-900/40 dark:text-gold-300">
                             <flux:icon.magnifying-glass class="size-6" />
@@ -189,7 +189,7 @@
 
             <ol class="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4" role="list">
                 @foreach ($steps as $step)
-                    <li class="relative rounded-2xl border border-zinc-200 bg-zinc-50 p-6 dark:border-zinc-800 dark:bg-zinc-950/40">
+                    <li class="card-stack relative rounded-2xl border border-zinc-200 bg-zinc-50 p-6 dark:border-zinc-800 dark:bg-zinc-950/40">
                         <div class="flex items-center gap-3">
                             <span class="flex size-8 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white" aria-hidden="true">{{ $loop->iteration }}</span>
                             <flux:icon :name="$step['icon']" class="size-6 text-brand-600 dark:text-brand-400" aria-hidden="true" />
@@ -296,7 +296,7 @@
 
             <div class="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                 @foreach ($protections as $protection)
-                    <article class="flex flex-col rounded-2xl border border-zinc-200 bg-zinc-50 p-6 dark:border-zinc-800 dark:bg-zinc-950/40">
+                    <article class="card-stack flex flex-col rounded-2xl border border-zinc-200 bg-zinc-50 p-6 dark:border-zinc-800 dark:bg-zinc-950/40">
                         <span class="flex size-11 items-center justify-center rounded-xl {{ $loop->odd ? 'bg-brand-100 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300' : 'bg-gold-100 text-gold-800 dark:bg-gold-900/40 dark:text-gold-300' }}">
                             <flux:icon :name="$protection['icon']" class="size-6" aria-hidden="true" />
                         </span>

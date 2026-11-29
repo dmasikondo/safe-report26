@@ -211,7 +211,7 @@ new #[Title('Staff profile')] class extends Component {
             </div>
 
             {{-- Small screens: cards --}}
-            <div class="flex flex-col gap-3 lg:hidden">
+            <div class="flex flex-col gap-5 lg:hidden">
                 @forelse ($this->assignedReports as $report)
                     <x-list-card wire:key="case-card-{{ $report->id }}">
                         <x-slot:title>

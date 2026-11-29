@@ -167,7 +167,7 @@ new #[Title('Dashboard')] class extends Component {
             </flux:callout.text>
         </flux:callout>
     @else
-        <div class="grid gap-4 sm:grid-cols-3">
+        <div class="grid gap-5 sm:grid-cols-3">
             @foreach ($this->stats as $stat)
                 <flux:card wire:key="stat-{{ $loop->index }}" class="flex items-center gap-4">
                     <flux:icon :name="$stat['icon']" class="size-8 text-zinc-400" />

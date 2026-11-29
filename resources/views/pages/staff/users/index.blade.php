@@ -73,7 +73,7 @@ new #[Title('Staff')] class extends Component {
         </flux:select>
     </div>
 
-    <div class="flex flex-col gap-3 lg:hidden">
+    <div class="flex flex-col gap-5 lg:hidden">
         @forelse ($this->staff as $member)
             <x-staff.member-card :member="$member" wire:key="user-card-{{ $member->id }}" />
         @empty

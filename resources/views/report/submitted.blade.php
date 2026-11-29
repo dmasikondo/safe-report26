@@ -13,7 +13,7 @@
     </p>
 
     {{-- Tracking token card --}}
-    <div class="mb-8 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 text-left shadow-sm">
+    <div class="mb-8 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 text-left card-stack">
         <p class="mb-1 text-xs font-semibold uppercase tracking-wider text-zinc-400">Your tracking token</p>
         <div class="mt-2 flex items-center gap-2"
              x-data="{ copied: false }"

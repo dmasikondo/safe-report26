@@ -93,6 +93,40 @@
     }
 }
 
+/*
+ * Stacked-sheet cards: a tinted sheet peeks out below and beside each card, like
+ * layered paper. Drawn with box-shadow so it is never clipped by overflow-hidden
+ * and leaves the card's ::before/::after free.
+ */
+:root {
+    --card-stack-sheet: var(--color-brand-100);
+    --card-stack-edge: var(--color-zinc-300);
+    --card-stack-drop: rgb(20 32 40 / 0.14);
+}
+
+.dark {
+    --card-stack-sheet: var(--color-brand-950);
+    --card-stack-edge: var(--color-zinc-700);
+    --card-stack-drop: rgb(0 0 0 / 0.45);
+}
+
+@utility card-stack {
+    box-shadow:
+        0 0.45rem 0 0.3rem var(--card-stack-sheet),
+        0 0.45rem 0 calc(0.3rem + 1px) var(--card-stack-edge),
+        0 1.25rem 2rem -1rem var(--card-stack-drop);
+}
+
+/* Every <flux:card> gets the effect; Flux's own shadow has zero specificity. */
+[data-flux-card] {
+    @apply card-stack;
+}
+
+/* Flux's dark card is white/10 over the page; make it opaque so the background motifs don't show through. */
+.dark [data-flux-card]:not([data-flux-card-variant="outline"]) {
+    background-color: color-mix(in oklab, var(--color-white) 10%, var(--color-zinc-800));
+}
+
 @layer base {
 
     *,

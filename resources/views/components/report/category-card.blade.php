@@ -10,9 +10,9 @@
 @props(['category', 'selected' => false])
 
 <label
-    class="group relative flex cursor-pointer flex-col items-center gap-3 rounded-xl border-2 p-5 text-center transition-all duration-200"
+    class="card-stack group relative flex cursor-pointer flex-col items-center gap-3 rounded-xl border-2 p-5 text-center transition-all duration-200"
     :class="selectedCategory === '{{ $category->value }}'
-        ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 shadow-md'
+        ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 [--card-stack-sheet:var(--color-brand-200)] dark:[--card-stack-sheet:var(--color-brand-900)]'
         : 'border-zinc-200 dark:border-zinc-700 hover:border-blue-300 dark:hover:border-blue-700 bg-white dark:bg-zinc-900'"
     @click="selectedCategory = '{{ $category->value }}'"
 >

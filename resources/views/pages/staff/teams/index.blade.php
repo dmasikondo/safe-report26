@@ -204,7 +204,7 @@ new #[Title('Teams')] class extends Component {
     </flux:card>
 
     {{-- Supervisor teams --}}
-    <div class="grid gap-4 lg:grid-cols-2">
+    <div class="grid gap-5 lg:grid-cols-2">
         @foreach ($this->supervisors as $supervisor)
             @php
                 $status = $this->balance->statusFor($supervisor->team_count);

@@ -17,7 +17,7 @@
     </div>
 
     {{-- Report meta card --}}
-    <div class="mb-8 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-sm divide-y divide-zinc-100 dark:divide-zinc-800 overflow-hidden">
+    <div class="mb-8 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 card-stack divide-y divide-zinc-100 dark:divide-zinc-800 overflow-hidden">
         <div class="flex items-center gap-4 px-5 py-3.5">
             <span class="w-32 shrink-0 text-xs font-semibold uppercase tracking-wider text-zinc-400">Category</span>
             <span class="text-sm text-zinc-700 dark:text-zinc-300 font-medium">{{ $report->category->label() }}</span>
@@ -50,7 +50,7 @@
 
     <h2 class="mb-4 text-base font-semibold text-zinc-800 dark:text-zinc-200">Progress</h2>
 
-    <div class="mb-8 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-sm p-6">
+    <div class="mb-8 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 card-stack p-6">
         <ol class="relative space-y-6 before:absolute before:left-[1.1875rem] before:top-2 before:h-[calc(100%-1rem)] before:w-px before:bg-zinc-200 dark:before:bg-zinc-700">
             @foreach ($timeline as $idx => $status)
                 @php

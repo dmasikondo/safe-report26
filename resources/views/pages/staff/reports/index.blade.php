@@ -138,7 +138,7 @@ new #[Title('Reports')] class extends Component {
         </div>
     </div>
 
-    <div class="flex flex-col gap-3 lg:hidden">
+    <div class="flex flex-col gap-5 lg:hidden">
         @forelse ($this->reports as $report)
             <x-staff.report-card :report="$report" wire:key="report-card-{{ $report->id }}" />
         @empty
