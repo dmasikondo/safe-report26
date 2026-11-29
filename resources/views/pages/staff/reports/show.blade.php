@@ -32,12 +32,32 @@ new #[Title('Report')] class extends Component {
     {
         $this->authorize('view', $report);
 
+        $this->markReceivedOnFirstOpen($report);
+
         $this->report = $report;
         $this->syncFormState();
     }
 
     /**
-     * Move the case to another status, optionally recording why.
+     * The first time someone who can act on a new report opens it, move it to
+     * Received so the reporter's tracking page shows that staff have it.
+     */
+    private function markReceivedOnFirstOpen(Report $report): void
+    {
+        if ($report->status !== ReportStatusEnum::SUBMITTED) {
+            return;
+        }
+
+        if (! Auth::user()->can('changeStatus', [$report, ReportStatusEnum::RECEIVED])) {
+            return;
+        }
+
+        $report->transitionTo(ReportStatusEnum::RECEIVED, Auth::user(), __('Marked as received when first opened.'));
+    }
+
+    /**
+     * Move the case to another status, recording why. A reason is required to
+     * resolve or close a case, so every finished case has a recorded outcome.
      */
     public function changeStatus(string $status): void
     {
@@ -47,8 +67,12 @@ new #[Title('Report')] class extends Component {
 
         $this->authorize('changeStatus', [$this->report, $target]);
 
+        $finishesCase = in_array($target, [ReportStatusEnum::RESOLVED, ReportStatusEnum::CLOSED], true);
+
         $validated = $this->validate([
-            'statusReason' => ['nullable', 'string', 'max:2000'],
+            'statusReason' => [Rule::requiredIf($finishesCase), 'nullable', 'string', 'max:2000'],
+        ], [
+            'statusReason.required' => __('Explain the outcome before marking the case :status.', ['status' => strtolower($target->label())]),
         ]);
 
         $this->report->transitionTo($target, Auth::user(), $validated['statusReason'] ?: null);
@@ -102,6 +126,11 @@ new #[Title('Report')] class extends Component {
             variant: 'success',
             text: $assignee ? __('Case assigned to :name.', ['name' => $assignee->full_name]) : __('Case unassigned.'),
         );
+
+        // A team supervisor who hands the case back to the unassigned pool no longer sees it.
+        if (Auth::user()->cannot('view', $this->report)) {
+            $this->redirectRoute('staff.reports.index', navigate: true);
+        }
     }
 
     public function updatePriority(): void
@@ -128,10 +157,19 @@ new #[Title('Report')] class extends Component {
 
         $this->report->addNote($validated['note'], Auth::user());
 
+        // The assigned investigator's first note on a received case starts the review.
+        $movedToReview = $this->report->status === ReportStatusEnum::RECEIVED
+            && $this->report->isAssignedTo(Auth::user())
+            && Auth::user()->can('changeStatus', [$this->report, ReportStatusEnum::UNDER_REVIEW]);
+
+        if ($movedToReview) {
+            $this->report->transitionTo(ReportStatusEnum::UNDER_REVIEW, Auth::user(), __('Moved to under review when the first note was added.'));
+        }
+
         $this->note = '';
         $this->refreshReport();
 
-        Flux::toast(variant: 'success', text: __('Note added.'));
+        Flux::toast(variant: 'success', text: $movedToReview ? __('Note added. The case is now under review.') : __('Note added.'));
     }
 
     /**
@@ -430,7 +468,7 @@ new #[Title('Report')] class extends Component {
 
                 @if (count($this->availableTransitions) > 0)
                     <div class="mt-4 flex flex-col gap-3">
-                        <flux:textarea wire:model="statusReason" :label="__('Reason (optional)')" rows="2" />
+                        <flux:textarea wire:model="statusReason" :label="__('Reason (required to resolve or close)')" rows="2" />
                         <div class="flex flex-wrap gap-2">
                             @foreach ($this->availableTransitions as $transition)
                                 <flux:button

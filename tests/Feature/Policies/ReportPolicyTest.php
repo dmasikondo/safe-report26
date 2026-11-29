@@ -25,17 +25,16 @@ class ReportPolicyTest extends TestCase
     /**
      * @return array<string, array{RoleEnum}>
      */
-    public static function supervisoryRoles(): array
+    public static function adminRoles(): array
     {
         return [
             'superadmin' => [RoleEnum::SUPERADMIN],
             'admin' => [RoleEnum::ADMIN],
-            'supervisor' => [RoleEnum::SUPERVISOR],
         ];
     }
 
-    #[DataProvider('supervisoryRoles')]
-    public function test_supervisory_roles_can_view_and_manage_any_case(RoleEnum $role): void
+    #[DataProvider('adminRoles')]
+    public function test_admins_can_view_and_manage_any_case_including_unassigned_ones(RoleEnum $role): void
     {
         $user = User::factory()->withRole($role)->create();
         $report = Report::factory()->create();
@@ -46,6 +45,34 @@ class ReportPolicyTest extends TestCase
         $this->assertTrue($user->can('changePriority', $report));
         $this->assertTrue($user->can('addNote', $report));
         $this->assertTrue($user->can('changeStatus', [$report, ReportStatusEnum::CLOSED]));
+    }
+
+    public function test_supervisor_can_view_and_manage_only_their_own_and_their_teams_cases(): void
+    {
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $teamMember = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['supervisor_id' => $supervisor->id]);
+        $otherInvestigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+
+        $ownCase = Report::factory()->assignedTo($supervisor)->create();
+        $teamCase = Report::factory()->assignedTo($teamMember)->create();
+
+        foreach ([$ownCase, $teamCase] as $report) {
+            $this->assertTrue($supervisor->can('view', $report));
+            $this->assertTrue($supervisor->can('assign', $report));
+            $this->assertTrue($supervisor->can('changePriority', $report));
+            $this->assertTrue($supervisor->can('changeStatus', [$report, ReportStatusEnum::CLOSED]));
+        }
+
+        $otherTeamCase = Report::factory()->assignedTo($otherInvestigator)->create();
+        $unassignedCase = Report::factory()->create();
+
+        foreach ([$otherTeamCase, $unassignedCase] as $report) {
+            $this->assertFalse($supervisor->can('view', $report));
+            $this->assertFalse($supervisor->can('assign', $report));
+            $this->assertFalse($supervisor->can('changePriority', $report));
+            $this->assertFalse($supervisor->can('addNote', $report));
+            $this->assertFalse($supervisor->can('changeStatus', [$report, ReportStatusEnum::CLOSED]));
+        }
     }
 
     public function test_investigator_can_view_and_work_only_their_assigned_case(): void

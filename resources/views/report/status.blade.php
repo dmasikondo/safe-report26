@@ -1,19 +1,52 @@
+@use('App\Enums\ReportStatusEnum')
+
 <x-layouts::public title="Report status">
+
+@php
+
+    // When each stage was reached. Only status changes are shown: internal
+    // staff activity (assignment, priority, notes) never reaches this page.
+    $reachedAt = $report->statusTimeline();
+    $statusChangedAt = $reachedAt[$report->status->value] ?? $report->created_at;
+    $isClosed = $report->status === ReportStatusEnum::CLOSED;
+
+    $timeline = ReportStatusEnum::timeline();
+    $currentIdx = array_search($report->status, $timeline, true);
+
+    /** @var array<int, array{status: ReportStatusEnum, state: string, at: ?\Illuminate\Support\Carbon}> $steps */
+    $steps = [];
+
+    foreach ($timeline as $idx => $status) {
+        $state = match (true) {
+            $isClosed => isset($reachedAt[$status->value]) ? 'done' : 'skipped',
+            $idx < $currentIdx => 'done',
+            $idx === $currentIdx => 'current',
+            default => 'future',
+        };
+
+        $steps[] = [
+            'status' => $status,
+            'state' => $state,
+            'at' => in_array($state, ['done', 'current'], true) ? ($reachedAt[$status->value] ?? null) : null,
+        ];
+    }
+
+    if ($isClosed) {
+        $steps[] = ['status' => ReportStatusEnum::CLOSED, 'state' => 'current', 'at' => $statusChangedAt];
+    }
+@endphp
 
 <div class="mx-auto max-w-2xl px-4 py-10">
 
     {{-- Header --}}
     <div class="mb-8">
-        <div class="mb-1 flex items-center gap-2">
+        <div class="mb-3 flex items-center gap-2">
             <h1 class="text-2xl font-bold text-zinc-900 dark:text-white">Report status</h1>
             <x-report.tracking-badge :report="$report" class="ml-1" />
         </div>
-        <p class="text-sm text-zinc-500 dark:text-zinc-400">
-            Token:
-            <code class="ml-1 rounded bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
-                {{ $report->tracking_token }}
-            </code>
-        </p>
+        <p class="mb-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">Your tracking token</p>
+        <x-report.token-copy :token="$report->tracking_token" size="sm" />
+        <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Keep this token safe. It's the only way to check your report.</p>
     </div>
 
     {{-- Report meta card --}}
@@ -37,57 +70,68 @@
             <span class="text-sm text-zinc-700 dark:text-zinc-300">{{ $report->created_at->format('d M Y, H:i T') }}</span>
         </div>
         <div class="flex items-center gap-4 px-5 py-3.5">
-            <span class="w-32 shrink-0 text-xs font-semibold uppercase tracking-wider text-zinc-400">Last updated</span>
-            <span class="text-sm text-zinc-700 dark:text-zinc-300">{{ $report->updated_at->diffForHumans() }}</span>
+            <span class="w-32 shrink-0 text-xs font-semibold uppercase tracking-wider text-zinc-400">Status last changed</span>
+            <time datetime="{{ $statusChangedAt->toIso8601String() }}" title="{{ $statusChangedAt->format('d M Y, H:i T') }}" class="text-sm text-zinc-700 dark:text-zinc-300">{{ $statusChangedAt->diffForHumans() }}</time>
         </div>
     </div>
 
     {{-- Status timeline --}}
-    @php
-        $timeline   = \App\Enums\ReportStatusEnum::timeline();
-        $currentIdx = array_search($report->status, $timeline, true);
-    @endphp
-
     <h2 class="mb-4 text-base font-semibold text-zinc-800 dark:text-zinc-200">Progress</h2>
 
     <div class="mb-8 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 card-stack p-6">
         <ol class="relative space-y-6 before:absolute before:left-[1.1875rem] before:top-2 before:h-[calc(100%-1rem)] before:w-px before:bg-zinc-200 dark:before:bg-zinc-700">
-            @foreach ($timeline as $idx => $status)
+            @foreach ($steps as $step)
                 @php
-                    $isPast    = $idx < $currentIdx;
-                    $isCurrent = $idx === $currentIdx;
-                    $isFuture  = $idx > $currentIdx;
+                    $state = $step['state'];
+                    $isClosedStep = $step['status'] === ReportStatusEnum::CLOSED;
                 @endphp
-                <li class="relative flex items-start gap-4 pl-10">
+                <li class="relative flex items-start gap-4 pl-10" data-step="{{ $step['status']->value }}" data-state="{{ $state }}">
                     {{-- Step dot --}}
                     <span @class([
                         'absolute left-0 flex size-9.5 items-center justify-center rounded-full ring-4 ring-white dark:ring-zinc-900 transition-colors',
-                        'bg-green-500 text-white'   => $isPast,
-                        'bg-blue-600 text-white shadow-md shadow-blue-200 dark:shadow-blue-900/40' => $isCurrent,
-                        'bg-zinc-200 dark:bg-zinc-700 text-zinc-400 dark:text-zinc-500' => $isFuture,
+                        'bg-green-500 text-white' => $state === 'done',
+                        'bg-blue-600 text-white shadow-md shadow-blue-200 dark:shadow-blue-900/40' => $state === 'current' && ! $isClosedStep,
+                        'bg-zinc-600 text-white dark:bg-zinc-500' => $state === 'current' && $isClosedStep,
+                        'bg-zinc-200 dark:bg-zinc-700 text-zinc-400 dark:text-zinc-500' => in_array($state, ['future', 'skipped'], true),
                     ])>
-                        @if ($isPast)
+                        @if ($state === 'done')
                             <flux:icon.check class="size-4" />
-                        @elseif ($isCurrent)
+                        @elseif ($state === 'current' && $isClosedStep)
+                            <flux:icon.archive-box class="size-4" />
+                        @elseif ($state === 'current')
                             <span class="size-2.5 rounded-full bg-white"></span>
+                        @elseif ($state === 'skipped')
+                            <flux:icon.minus class="size-4" />
                         @else
                             <span class="size-2 rounded-full bg-zinc-400 dark:bg-zinc-500"></span>
                         @endif
                     </span>
 
-                    {{-- Label --}}
-                    <div class="pt-1.5">
-                        <p @class([
-                            'text-sm font-semibold',
-                            'text-green-600 dark:text-green-400'  => $isPast,
-                            'text-blue-600 dark:text-blue-400'    => $isCurrent,
-                            'text-zinc-400 dark:text-zinc-500'    => $isFuture,
-                        ])>
-                            {{ $status->label() }}
+                    {{-- Label, time reached and plain explanation --}}
+                    <div class="min-w-0 pt-1.5">
+                        <p class="flex flex-wrap items-baseline gap-x-2">
+                            <span @class([
+                                'text-sm font-semibold',
+                                'text-green-600 dark:text-green-400' => $state === 'done',
+                                'text-blue-600 dark:text-blue-400' => $state === 'current' && ! $isClosedStep,
+                                'text-zinc-800 dark:text-zinc-100' => $state === 'current' && $isClosedStep,
+                                'text-zinc-400 dark:text-zinc-500' => in_array($state, ['future', 'skipped'], true),
+                            ])>{{ $step['status']->label() }}</span>
+
+                            @if ($step['at'])
+                                <span class="text-xs text-zinc-500 dark:text-zinc-400">
+                                    {{ $state === 'current' ? 'since' : '·' }}
+                                    <time datetime="{{ $step['at']->toIso8601String() }}" title="{{ $step['at']->format('d M Y, H:i T') }}">{{ $step['at']->diffForHumans() }}</time>
+                                </span>
+                            @elseif ($state === 'skipped')
+                                <span class="text-xs text-zinc-400 dark:text-zinc-500">· Not reached</span>
+                            @endif
                         </p>
-                        @if ($isCurrent)
-                            <p class="mt-0.5 text-xs text-zinc-400">Current status — updated {{ $report->updated_at->diffForHumans() }}</p>
-                        @endif
+                        <p @class([
+                            'mt-0.5 text-xs',
+                            'text-zinc-600 dark:text-zinc-300' => $state === 'current',
+                            'text-zinc-400 dark:text-zinc-500' => $state !== 'current',
+                        ])>{{ $step['status']->reporterDescription() }}</p>
                     </div>
                 </li>
             @endforeach

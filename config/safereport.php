@@ -67,4 +67,16 @@ return [
 
     'quick_exit_url' => env('SAFEREPORT_QUICK_EXIT_URL', 'https://www.google.com'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Stale cases
+    |--------------------------------------------------------------------------
+    |
+    | Open cases whose status has not changed for this many days are
+    | highlighted on the staff reports list.
+    |
+    */
+
+    'stale_case_days' => (int) env('SAFEREPORT_STALE_CASE_DAYS', 14),
+
 ];

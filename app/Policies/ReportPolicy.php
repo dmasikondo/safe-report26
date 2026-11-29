@@ -9,8 +9,9 @@ use App\Models\User;
 /**
  * Case-handling permissions for investigating staff.
  *
- * Supervisors (and admins/superadmins, who inherit supervisor rights)
- * see and manage every case. Investigators see and work only the cases
+ * Admins and superadmins see and manage every case, including unassigned
+ * ones. Supervisors see and manage only cases assigned to themselves or to
+ * an investigator in their team. Investigators see and work only the cases
  * assigned to them.
  */
 class ReportPolicy
@@ -22,7 +23,7 @@ class ReportPolicy
 
     public function view(User $user, Report $report): bool
     {
-        return $user->isSupervisor() || $report->isAssignedTo($user);
+        return $user->oversees($report) || $report->isAssignedTo($user);
     }
 
     /**
@@ -34,21 +35,22 @@ class ReportPolicy
     }
 
     /**
-     * Assigning and reassigning cases is a supervisory task.
+     * Assigning and reassigning cases is a supervisory task, limited to the
+     * cases the user oversees.
      */
     public function assign(User $user, Report $report): bool
     {
-        return $user->isSupervisor();
+        return $user->oversees($report);
     }
 
     public function changePriority(User $user, Report $report): bool
     {
-        return $user->isSupervisor();
+        return $user->oversees($report);
     }
 
     /**
-     * Supervisors may make any valid transition. The assigned investigator
-     * may move the case forward but not close or reopen it.
+     * Whoever oversees the case may make any valid transition. The assigned
+     * investigator may move the case forward but not close or reopen it.
      */
     public function changeStatus(User $user, Report $report, ReportStatusEnum $target): bool
     {
@@ -56,7 +58,7 @@ class ReportPolicy
             return false;
         }
 
-        if ($user->isSupervisor()) {
+        if ($user->oversees($report)) {
             return true;
         }
 

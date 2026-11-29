@@ -77,10 +77,18 @@ new #[Title('Dashboard')] class extends Component {
 
         $visible = fn () => Report::query()->visibleTo($user);
 
-        if ($user->isSupervisor()) {
+        if ($user->isAdmin()) {
             return [
                 ['label' => __('Open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open'],
                 ['label' => __('Unassigned'), 'value' => $visible()->open()->unassigned()->count(), 'icon' => 'inbox'],
+                ['label' => __('High priority'), 'value' => $visible()->open()->highPriority()->count(), 'icon' => 'flag'],
+            ];
+        }
+
+        if ($user->isTeamSupervisor()) {
+            return [
+                ['label' => __('Team open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open'],
+                ['label' => __('Assigned to me'), 'value' => $visible()->open()->where('assigned_to', $user->id)->count(), 'icon' => 'user'],
                 ['label' => __('High priority'), 'value' => $visible()->open()->highPriority()->count(), 'icon' => 'flag'],
             ];
         }

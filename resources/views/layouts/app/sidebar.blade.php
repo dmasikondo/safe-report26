@@ -27,7 +27,7 @@
                             :current="request()->routeIs('staff.reports.*')"
                             wire:navigate
                         >
-                            {{ auth()->user()->isSupervisor() ? __('All Reports') : __('My Cases') }}
+                            {{ auth()->user()->isAdmin() ? __('All Reports') : (auth()->user()->isTeamSupervisor() ? __('Team Cases') : __('My Cases')) }}
                         </flux:sidebar.item>
                     @endcan
 

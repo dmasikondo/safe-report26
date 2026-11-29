@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ReportWorkflowTest extends TestCase
@@ -68,7 +69,7 @@ class ReportWorkflowTest extends TestCase
     public function test_cases_cannot_be_opened_by_numeric_id_or_a_malformed_identifier(): void
     {
         $report = Report::factory()->create();
-        $this->actingAs(User::factory()->withRole(RoleEnum::SUPERVISOR)->create());
+        $this->actingAs(User::factory()->withRole(RoleEnum::ADMIN)->create());
 
         $this->get("/staff/reports/{$report->id}")->assertNotFound();
         $this->get('/staff/reports/not-a-uuid')->assertNotFound();
@@ -89,26 +90,95 @@ class ReportWorkflowTest extends TestCase
             ->assertDontSee('Inflated tender at council');
     }
 
-    public function test_supervisor_list_shows_every_open_case(): void
+    public function test_admin_list_shows_every_open_case_including_unassigned_ones(): void
+    {
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
+        $assigned = Report::factory()->assignedTo(User::factory()->withRole(RoleEnum::INVESTIGATOR)->create())->create();
+        $unassigned = Report::factory()->create();
+
+        $this->actingAs($admin)
+            ->get(route('staff.reports.index'))
+            ->assertOk()
+            ->assertSee($assigned->subject)
+            ->assertSee($unassigned->subject);
+    }
+
+    public function test_list_flags_open_cases_whose_status_has_not_changed_for_a_while(): void
+    {
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
+
+        $this->travelTo(now()->subDays(20));
+        $staleCase = Report::factory()->create(['subject' => 'Stale open case']);
+        $this->travelBack();
+        $this->travelTo(now()->subDays(15));
+        $staleCase->transitionTo(ReportStatusEnum::RECEIVED, $admin);
+        $this->travelBack();
+
+        $this->travelTo(now()->subDays(30));
+        Report::factory()->withStatus(ReportStatusEnum::RESOLVED)->create(['subject' => 'Old resolved case']);
+        $this->travelBack();
+
+        $this->travelTo(now()->subDays(2));
+        Report::factory()->create(['subject' => 'Recently changed case']);
+        $this->travelBack();
+
+        $this->actingAs($admin);
+
+        $html = Livewire::test('pages::staff.reports.index')
+            ->set('status', '')
+            ->assertSee('Stale open case')
+            ->assertSee('Old resolved case')
+            ->assertSee('Recently changed case')
+            ->assertSee('No update in 15 days')
+            ->html();
+
+        // The badge appears once in the desktop table and once in the mobile card, for the stale case only.
+        $this->assertSame(2, substr_count($html, 'No update in'));
+    }
+
+    public function test_supervisor_list_shows_only_their_own_and_their_teams_cases(): void
     {
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
-        $reports = Report::factory()->count(2)->create();
+        $teamMember = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['supervisor_id' => $supervisor->id]);
+        $otherTeamMember = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create([
+            'supervisor_id' => User::factory()->withRole(RoleEnum::SUPERVISOR)->create()->id,
+        ]);
 
-        $response = $this->actingAs($supervisor)->get(route('staff.reports.index'))->assertOk();
+        Report::factory()->assignedTo($supervisor)->create(['subject' => 'Supervisor own case']);
+        Report::factory()->assignedTo($teamMember)->create(['subject' => 'Team member case']);
+        Report::factory()->assignedTo($otherTeamMember)->create(['subject' => 'Other team case']);
+        Report::factory()->create(['subject' => 'Nobody has this case']);
 
-        foreach ($reports as $report) {
-            $response->assertSee($report->subject);
-        }
+        $this->actingAs($supervisor)
+            ->get(route('staff.reports.index'))
+            ->assertOk()
+            ->assertSee('Team cases')
+            ->assertSee('Supervisor own case')
+            ->assertSee('Team member case')
+            ->assertDontSee('Other team case')
+            ->assertDontSee('Nobody has this case');
+    }
+
+    public function test_supervisor_cannot_open_a_case_outside_their_team_or_an_unassigned_case(): void
+    {
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $otherTeamCase = Report::factory()->assignedTo(User::factory()->withRole(RoleEnum::INVESTIGATOR)->create())->create();
+        $unassignedCase = Report::factory()->create();
+
+        $this->actingAs($supervisor);
+
+        $this->get(route('staff.reports.show', $otherTeamCase))->assertForbidden();
+        $this->get(route('staff.reports.show', $unassignedCase))->assertForbidden();
     }
 
     public function test_list_can_be_filtered_by_department(): void
     {
-        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
         $exams = Department::factory()->create(['name' => 'Exams']);
         Report::factory()->forDepartment($exams)->create(['subject' => 'Leaked exam papers']);
         Report::factory()->forDepartment(Department::factory()->create())->create(['subject' => 'Missing canteen stock']);
 
-        $this->actingAs($supervisor);
+        $this->actingAs($admin);
 
         Livewire::test('pages::staff.reports.index')
             ->set('department', (string) $exams->id)
@@ -126,10 +196,10 @@ class ReportWorkflowTest extends TestCase
 
     public function test_list_shows_the_case_reference_not_the_tracking_token(): void
     {
-        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
         $report = Report::factory()->create();
 
-        $this->actingAs($supervisor)
+        $this->actingAs($admin)
             ->get(route('staff.reports.index'))
             ->assertSee($report->reference)
             ->assertDontSee($report->tracking_token);
@@ -137,11 +207,11 @@ class ReportWorkflowTest extends TestCase
 
     public function test_list_can_be_searched_by_case_reference(): void
     {
-        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
         $wanted = Report::factory()->create(['subject' => 'Fuel taken from workshop']);
         Report::factory()->create(['subject' => 'Hostel rooms sold']);
 
-        $this->actingAs($supervisor);
+        $this->actingAs($admin);
 
         Livewire::test('pages::staff.reports.index')
             ->set('search', strtolower($wanted->reference))
@@ -151,11 +221,11 @@ class ReportWorkflowTest extends TestCase
 
     public function test_list_can_be_searched_by_tracking_token(): void
     {
-        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
         $wanted = Report::factory()->create(['subject' => 'Fuel taken from workshop']);
         Report::factory()->create(['subject' => 'Hostel rooms sold']);
 
-        $this->actingAs($supervisor);
+        $this->actingAs($admin);
 
         Livewire::test('pages::staff.reports.index')
             ->set('search', strtolower($wanted->tracking_token))
@@ -169,7 +239,7 @@ class ReportWorkflowTest extends TestCase
     {
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
         $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['supervisor_id' => $supervisor->id]);
-        $report = Report::factory()->create();
+        $report = Report::factory()->assignedTo($supervisor)->create();
 
         $this->actingAs($supervisor);
 
@@ -192,7 +262,7 @@ class ReportWorkflowTest extends TestCase
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
         $inactive = User::factory()->withRole(RoleEnum::INVESTIGATOR)->inactive()->create();
         $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
-        $report = Report::factory()->create();
+        $report = Report::factory()->assignedTo($supervisor)->create();
 
         $this->actingAs($supervisor);
 
@@ -203,7 +273,7 @@ class ReportWorkflowTest extends TestCase
                 ->assertHasErrors(['assigneeId' => 'Choose an active investigator or supervisor.']);
         }
 
-        $this->assertNull($report->fresh()->assigned_to);
+        $this->assertSame($supervisor->id, $report->fresh()->assigned_to);
     }
 
     public function test_staff_from_the_case_department_are_hidden_and_cannot_be_assigned(): void
@@ -212,7 +282,7 @@ class ReportWorkflowTest extends TestCase
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
         $insider = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['first_name' => 'Insider', 'department_id' => $finance->id, 'supervisor_id' => $supervisor->id]);
         $outsider = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['first_name' => 'Outsider', 'department_id' => Department::factory()->create()->id, 'supervisor_id' => $supervisor->id]);
-        $report = Report::factory()->forDepartment($finance)->create();
+        $report = Report::factory()->forDepartment($finance)->assignedTo($supervisor)->create();
 
         $this->actingAs($supervisor);
 
@@ -233,7 +303,7 @@ class ReportWorkflowTest extends TestCase
     {
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
         User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['first_name' => 'Insider', 'department_id' => Department::factory()->create()->id, 'supervisor_id' => $supervisor->id]);
-        $report = Report::factory()->create(['department_id' => null]);
+        $report = Report::factory()->assignedTo($supervisor)->create(['department_id' => null]);
 
         $this->actingAs($supervisor);
 
@@ -247,7 +317,7 @@ class ReportWorkflowTest extends TestCase
         $finance = Department::factory()->create();
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
         $insider = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['department_id' => $finance->id, 'supervisor_id' => $supervisor->id]);
-        $report = Report::factory()->forDepartment($finance)->create();
+        $report = Report::factory()->forDepartment($finance)->assignedTo($supervisor)->create();
 
         $this->actingAs($supervisor);
 
@@ -272,7 +342,7 @@ class ReportWorkflowTest extends TestCase
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
         $teamMember = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['first_name' => 'Teammate', 'supervisor_id' => $supervisor->id]);
         $outsider = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['first_name' => 'Stranger']);
-        $report = Report::factory()->create(['department_id' => null]);
+        $report = Report::factory()->assignedTo($supervisor)->create(['department_id' => null]);
 
         $this->actingAs($supervisor);
 
@@ -283,8 +353,25 @@ class ReportWorkflowTest extends TestCase
             ->call('assign')
             ->assertHasErrors('assigneeId');
 
-        $this->assertNull($report->fresh()->assigned_to);
+        $this->assertSame($supervisor->id, $report->fresh()->assigned_to);
         $this->assertNotNull($teamMember);
+    }
+
+    public function test_supervisor_who_unassigns_a_case_is_sent_back_to_the_list(): void
+    {
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $report = Report::factory()->assignedTo($supervisor)->create(['department_id' => null]);
+
+        $this->actingAs($supervisor);
+
+        Livewire::test('pages::staff.reports.show', ['report' => $report])
+            ->set('assigneeId', '')
+            ->call('assign')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('staff.reports.index'));
+
+        $this->assertNull($report->fresh()->assigned_to);
+        $this->assertFalse($supervisor->can('view', $report->fresh()));
     }
 
     public function test_admins_can_assign_any_investigator_and_the_team_is_notified(): void
@@ -325,6 +412,53 @@ class ReportWorkflowTest extends TestCase
 
     // ── Status ────────────────────────────────────────────────────────────
 
+    public function test_a_new_case_is_marked_received_when_the_assigned_investigator_first_opens_it(): void
+    {
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        $report = Report::factory()->assignedTo($investigator)->create();
+
+        $this->actingAs($investigator)
+            ->get(route('staff.reports.show', $report))
+            ->assertOk();
+
+        $this->assertSame(ReportStatusEnum::RECEIVED, $report->fresh()->status);
+        $this->assertDatabaseHas('report_activities', [
+            'report_id' => $report->id,
+            'user_id' => $investigator->id,
+            'type' => ReportActivityTypeEnum::STATUS_CHANGED->value,
+            'from_value' => ReportStatusEnum::SUBMITTED->value,
+            'to_value' => ReportStatusEnum::RECEIVED->value,
+        ]);
+    }
+
+    public function test_a_new_case_is_marked_received_when_a_supervisor_first_opens_it(): void
+    {
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $report = Report::factory()->assignedTo(User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['supervisor_id' => $supervisor->id]))->create();
+
+        $this->actingAs($supervisor)
+            ->get(route('staff.reports.show', $report))
+            ->assertOk();
+
+        $this->assertSame(ReportStatusEnum::RECEIVED, $report->fresh()->status);
+    }
+
+    public function test_opening_a_case_again_or_further_along_records_no_status_change(): void
+    {
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $newReport = Report::factory()->assignedTo($supervisor)->create();
+        $reportUnderReview = Report::factory()->assignedTo($supervisor)->withStatus(ReportStatusEnum::UNDER_REVIEW)->create();
+
+        $this->actingAs($supervisor);
+        $this->get(route('staff.reports.show', $newReport))->assertOk();
+        $this->get(route('staff.reports.show', $newReport))->assertOk();
+        $this->get(route('staff.reports.show', $reportUnderReview))->assertOk();
+
+        $this->assertSame(1, $newReport->activities()->count());
+        $this->assertSame(0, $reportUnderReview->activities()->count());
+        $this->assertSame(ReportStatusEnum::UNDER_REVIEW, $reportUnderReview->fresh()->status);
+    }
+
     public function test_assigned_investigator_moves_case_forward_with_a_reason(): void
     {
         $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
@@ -350,7 +484,7 @@ class ReportWorkflowTest extends TestCase
     public function test_investigator_cannot_close_a_case(): void
     {
         $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
-        $report = Report::factory()->assignedTo($investigator)->create();
+        $report = Report::factory()->assignedTo($investigator)->withStatus(ReportStatusEnum::RECEIVED)->create();
 
         $this->actingAs($investigator);
 
@@ -358,27 +492,65 @@ class ReportWorkflowTest extends TestCase
             ->call('changeStatus', ReportStatusEnum::CLOSED->value)
             ->assertForbidden();
 
-        $this->assertSame(ReportStatusEnum::SUBMITTED, $report->fresh()->status);
+        $this->assertSame(ReportStatusEnum::RECEIVED, $report->fresh()->status);
     }
 
     public function test_supervisor_closes_a_case(): void
     {
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
-        $report = Report::factory()->withStatus(ReportStatusEnum::UNDER_REVIEW)->create();
+        $report = Report::factory()->assignedTo($supervisor)->withStatus(ReportStatusEnum::UNDER_REVIEW)->create();
 
         $this->actingAs($supervisor);
 
         Livewire::test('pages::staff.reports.show', ['report' => $report])
+            ->set('statusReason', 'Duplicate of an existing case.')
             ->call('changeStatus', ReportStatusEnum::CLOSED->value)
             ->assertHasNoErrors();
 
         $this->assertSame(ReportStatusEnum::CLOSED, $report->fresh()->status);
     }
 
+    /**
+     * @return array<string, array{ReportStatusEnum, ReportStatusEnum}>
+     */
+    public static function finishingTransitions(): array
+    {
+        return [
+            'resolve' => [ReportStatusEnum::INVESTIGATING, ReportStatusEnum::RESOLVED],
+            'close' => [ReportStatusEnum::UNDER_REVIEW, ReportStatusEnum::CLOSED],
+        ];
+    }
+
+    #[DataProvider('finishingTransitions')]
+    public function test_resolving_or_closing_a_case_requires_a_recorded_outcome(ReportStatusEnum $from, ReportStatusEnum $to): void
+    {
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $report = Report::factory()->assignedTo($supervisor)->withStatus($from)->create();
+
+        $this->actingAs($supervisor);
+
+        $component = Livewire::test('pages::staff.reports.show', ['report' => $report])
+            ->call('changeStatus', $to->value)
+            ->assertHasErrors(['statusReason' => 'required']);
+
+        $this->assertSame($from, $report->fresh()->status);
+
+        $component
+            ->set('statusReason', 'Allegation confirmed; disciplinary action taken.')
+            ->call('changeStatus', $to->value)
+            ->assertHasNoErrors();
+
+        $this->assertSame($to, $report->fresh()->status);
+        $this->assertSame(
+            'Allegation confirmed; disciplinary action taken.',
+            $report->activities()->where('to_value', $to->value)->sole()->body,
+        );
+    }
+
     public function test_status_change_that_skips_steps_is_refused(): void
     {
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
-        $report = Report::factory()->create();
+        $report = Report::factory()->assignedTo($supervisor)->withStatus(ReportStatusEnum::RECEIVED)->create();
 
         $this->actingAs($supervisor);
 
@@ -386,7 +558,7 @@ class ReportWorkflowTest extends TestCase
             ->call('changeStatus', ReportStatusEnum::RESOLVED->value)
             ->assertForbidden();
 
-        $this->assertSame(ReportStatusEnum::SUBMITTED, $report->fresh()->status);
+        $this->assertSame(ReportStatusEnum::RECEIVED, $report->fresh()->status);
     }
 
     // ── Priority & notes ──────────────────────────────────────────────────
@@ -394,7 +566,7 @@ class ReportWorkflowTest extends TestCase
     public function test_supervisor_changes_priority(): void
     {
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
-        $report = Report::factory()->create();
+        $report = Report::factory()->assignedTo($supervisor)->create();
 
         $this->actingAs($supervisor);
 
@@ -433,10 +605,55 @@ class ReportWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_the_assigned_investigators_first_note_moves_a_received_case_to_under_review(): void
+    {
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        $report = Report::factory()->assignedTo($investigator)->withStatus(ReportStatusEnum::RECEIVED)->create();
+
+        $this->actingAs($investigator);
+
+        Livewire::test('pages::staff.reports.show', ['report' => $report])
+            ->set('note', 'Requested the tender documents.')
+            ->call('addNote')
+            ->assertHasNoErrors();
+
+        $this->assertSame(ReportStatusEnum::UNDER_REVIEW, $report->fresh()->status);
+        $this->assertDatabaseHas('report_activities', [
+            'report_id' => $report->id,
+            'user_id' => $investigator->id,
+            'type' => ReportActivityTypeEnum::STATUS_CHANGED->value,
+            'from_value' => ReportStatusEnum::RECEIVED->value,
+            'to_value' => ReportStatusEnum::UNDER_REVIEW->value,
+        ]);
+    }
+
+    public function test_notes_by_a_supervisor_or_on_a_case_already_under_review_do_not_change_the_status(): void
+    {
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['supervisor_id' => $supervisor->id]);
+        $receivedCase = Report::factory()->assignedTo($investigator)->withStatus(ReportStatusEnum::RECEIVED)->create();
+        $caseUnderReview = Report::factory()->assignedTo($investigator)->withStatus(ReportStatusEnum::UNDER_REVIEW)->create();
+
+        $this->actingAs($supervisor);
+        Livewire::test('pages::staff.reports.show', ['report' => $receivedCase])
+            ->set('note', 'Please prioritise this one.')
+            ->call('addNote')
+            ->assertHasNoErrors();
+
+        $this->actingAs($investigator);
+        Livewire::test('pages::staff.reports.show', ['report' => $caseUnderReview])
+            ->set('note', 'Follow-up call made.')
+            ->call('addNote')
+            ->assertHasNoErrors();
+
+        $this->assertSame(ReportStatusEnum::RECEIVED, $receivedCase->fresh()->status);
+        $this->assertSame(ReportStatusEnum::UNDER_REVIEW, $caseUnderReview->fresh()->status);
+    }
+
     public function test_empty_note_is_rejected(): void
     {
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
-        $report = Report::factory()->create();
+        $report = Report::factory()->assignedTo($supervisor)->withStatus(ReportStatusEnum::RECEIVED)->create();
 
         $this->actingAs($supervisor);
 

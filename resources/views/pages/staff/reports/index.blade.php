@@ -31,7 +31,7 @@ new #[Title('Reports')] class extends Component {
     #[Url]
     public string $department = '';
 
-    /** all | mine | unassigned (supervisors only) */
+    /** all | mine (supervisors and admins) | unassigned (admins only) */
     #[Url]
     public string $assignment = 'all';
 
@@ -55,6 +55,7 @@ new #[Title('Reports')] class extends Component {
 
         return Report::query()
             ->visibleTo($user)
+            ->withStatusChangedAt()
             ->with(['assignee', 'department'])
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('reference', strtoupper($search))
@@ -66,7 +67,7 @@ new #[Title('Reports')] class extends Component {
             ->when(ctype_digit($this->department), fn ($query) => $query->where('department_id', (int) $this->department))
             ->when(in_array((int) $this->priority, Report::PRIORITIES, strict: true), fn ($query) => $query->where('priority', (int) $this->priority))
             ->when($user->isSupervisor() && $this->assignment === 'mine', fn ($query) => $query->where('assigned_to', $user->id))
-            ->when($user->isSupervisor() && $this->assignment === 'unassigned', fn ($query) => $query->unassigned())
+            ->when($user->isAdmin() && $this->assignment === 'unassigned', fn ($query) => $query->unassigned())
             ->orderByDesc('priority')
             ->latest()
             ->paginate(15);
@@ -85,12 +86,16 @@ new #[Title('Reports')] class extends Component {
 <div class="flex flex-col gap-6">
     <div>
         <flux:heading size="xl" level="1">
-            {{ auth()->user()->isSupervisor() ? __('All reports') : __('My cases') }}
+            {{ auth()->user()->isAdmin() ? __('All reports') : (auth()->user()->isTeamSupervisor() ? __('Team cases') : __('My cases')) }}
         </flux:heading>
         <flux:text class="mt-1">
-            {{ auth()->user()->isSupervisor()
-                ? __('Every report submitted to the platform. Assign cases to investigators from the report page.')
-                : __('Reports assigned to you for investigation.') }}
+            @if (auth()->user()->isAdmin())
+                {{ __('Every report submitted to the platform. Assign cases to investigators from the report page.') }}
+            @elseif (auth()->user()->isTeamSupervisor())
+                {{ __('Reports assigned to you or to investigators in your team.') }}
+            @else
+                {{ __('Reports assigned to you for investigation.') }}
+            @endif
         </flux:text>
     </div>
 
@@ -130,9 +135,11 @@ new #[Title('Reports')] class extends Component {
 
             @if (auth()->user()->isSupervisor())
                 <flux:select wire:model.live="assignment">
-                    <flux:select.option value="all">{{ __('Everyone') }}</flux:select.option>
+                    <flux:select.option value="all">{{ auth()->user()->isAdmin() ? __('Everyone') : __('Whole team') }}</flux:select.option>
                     <flux:select.option value="mine">{{ __('Mine') }}</flux:select.option>
-                    <flux:select.option value="unassigned">{{ __('Unassigned') }}</flux:select.option>
+                    @if (auth()->user()->isAdmin())
+                        <flux:select.option value="unassigned">{{ __('Unassigned') }}</flux:select.option>
+                    @endif
                 </flux:select>
             @endif
         </div>
@@ -154,6 +161,7 @@ new #[Title('Reports')] class extends Component {
                 <flux:table.column>{{ __('Report') }}</flux:table.column>
                 <flux:table.column>{{ __('Category') }}</flux:table.column>
                 <flux:table.column>{{ __('Status') }}</flux:table.column>
+                <flux:table.column>{{ __('In status') }}</flux:table.column>
                 <flux:table.column>{{ __('Priority') }}</flux:table.column>
                 <flux:table.column>{{ __('Assigned to') }}</flux:table.column>
                 <flux:table.column>{{ __('Received') }}</flux:table.column>
@@ -161,7 +169,7 @@ new #[Title('Reports')] class extends Component {
 
             <flux:table.rows>
                 @forelse ($this->reports as $report)
-                    <flux:table.row wire:key="report-{{ $report->id }}">
+                    <flux:table.row wire:key="report-{{ $report->id }}" @class(['bg-amber-50/60 dark:bg-amber-950/20' => $report->isStale()])>
                         <flux:table.cell class="min-w-64 max-w-md whitespace-normal">
                             <flux:link :href="route('staff.reports.show', $report)" wire:navigate class="line-clamp-2 font-medium" :title="$report->subject">
                                 {{ $report->subject }}
@@ -177,6 +185,9 @@ new #[Title('Reports')] class extends Component {
                         <flux:table.cell>
                             <flux:badge size="sm" :color="$report->status->color()">{{ $report->status->label() }}</flux:badge>
                         </flux:table.cell>
+                        <flux:table.cell class="min-w-36 whitespace-normal text-sm">
+                            <x-staff.status-age :report="$report" />
+                        </flux:table.cell>
                         <flux:table.cell>
                             <flux:badge size="sm" :color="$report->priorityColor()">{{ $report->priorityLabel() }}</flux:badge>
                         </flux:table.cell>
@@ -185,7 +196,7 @@ new #[Title('Reports')] class extends Component {
                     </flux:table.row>
                 @empty
                     <flux:table.row>
-                        <flux:table.cell colspan="6" class="py-8 text-center">
+                        <flux:table.cell colspan="7" class="py-8 text-center">
                             {{ __('No reports match these filters.') }}
                         </flux:table.cell>
                     </flux:table.row>

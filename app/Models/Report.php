@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -172,9 +173,66 @@ class Report extends Model
         return ! $this->status->isActive();
     }
 
+    /**
+     * When the case last reached each status, keyed by status value.
+     * Submitted is the creation time; the rest come from the activity log.
+     *
+     * @return array<string, Carbon>
+     */
+    public function statusTimeline(): array
+    {
+        $reachedAt = [ReportStatusEnum::SUBMITTED->value => $this->created_at];
+
+        $this->activities()
+            ->reorder()
+            ->where('type', ReportActivityTypeEnum::STATUS_CHANGED)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get(['to_value', 'created_at'])
+            ->each(function (ReportActivity $activity) use (&$reachedAt): void {
+                $reachedAt[$activity->to_value] = $activity->created_at;
+            });
+
+        return $reachedAt;
+    }
+
+    /**
+     * When the case moved into its current status. Uses the value added by
+     * scopeWithStatusChangedAt() when present, so lists avoid extra queries.
+     */
+    public function statusChangedAt(): Carbon
+    {
+        if ($this->getAttribute('status_changed_at') !== null) {
+            return Carbon::parse($this->getAttribute('status_changed_at'));
+        }
+
+        return $this->statusTimeline()[$this->status->value] ?? $this->created_at;
+    }
+
+    /**
+     * An open case whose status has not changed for the configured number of days.
+     */
+    public function isStale(): bool
+    {
+        return $this->isOpen()
+            && $this->statusChangedAt()->lte(now()->subDays((int) config('safereport.stale_case_days')));
+    }
+
     public function isAssignedTo(User $user): bool
     {
         return $this->assigned_to !== null && $this->assigned_to === $user->id;
+    }
+
+    /**
+     * Whether the case is assigned to the supervisor or to an investigator in their team.
+     */
+    public function isAssignedToTeamOf(User $supervisor): bool
+    {
+        if ($this->assigned_to === null) {
+            return false;
+        }
+
+        return $this->isAssignedTo($supervisor) || $this->assignee?->supervisor_id === $supervisor->id;
     }
 
     public function advance(): void
@@ -347,13 +405,39 @@ class Report extends Model
     }
 
     /**
-     * Limit the query to reports the given staff member may see:
-     * supervisors and above see every case, investigators only their own.
+     * Add a status_changed_at column: when each case last changed status,
+     * falling back to when it was submitted.
+     */
+    public function scopeWithStatusChangedAt(Builder $query): Builder
+    {
+        $lastStatusChange = ReportActivity::query()
+            ->select('created_at')
+            ->whereColumn('report_activities.report_id', 'reports.id')
+            ->where('type', ReportActivityTypeEnum::STATUS_CHANGED->value)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(1);
+
+        return $query
+            ->select('reports.*')
+            ->selectRaw('COALESCE(('.$lastStatusChange->toSql().'), reports.created_at) as status_changed_at', $lastStatusChange->getBindings());
+    }
+
+    /**
+     * Limit the query to reports the given staff member may see: admins see
+     * every case (including unassigned ones), team supervisors the cases
+     * assigned to them or their team, investigators only their own.
      */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isSupervisor()) {
+        if ($user->isAdmin()) {
             return $query;
+        }
+
+        if ($user->isTeamSupervisor()) {
+            return $query->where(fn (Builder $query) => $query
+                ->where('assigned_to', $user->id)
+                ->orWhereIn('assigned_to', User::query()->select('id')->where('supervisor_id', $user->id)));
         }
 
         return $query->where('assigned_to', $user->id);

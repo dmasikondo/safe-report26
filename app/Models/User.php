@@ -171,6 +171,27 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * A supervisor who is not also an admin: they oversee only their own team's cases.
+     */
+    public function isTeamSupervisor(): bool
+    {
+        return $this->hasRole(RoleEnum::SUPERVISOR->value) && ! $this->isAdmin();
+    }
+
+    /**
+     * Whether this user oversees the case: admins oversee every case, team
+     * supervisors only cases assigned to themselves or their team.
+     */
+    public function oversees(Report $report): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        return $this->isTeamSupervisor() && $report->isAssignedToTeamOf($this);
+    }
+
+    /**
      * Roles this user is allowed to give to a new staff account.
      * Superadmins may create any role; admins may create supervisors
      * and investigators only.

@@ -38,7 +38,8 @@ class ReportAttachmentDownloadTest extends TestCase
     public function test_supervisor_downloads_the_decrypted_file(): void
     {
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
-        $report = Report::factory()->create();
+        $teamMember = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['supervisor_id' => $supervisor->id]);
+        $report = Report::factory()->assignedTo($teamMember)->create();
         $attachment = $this->attachmentFor($report);
 
         $response = $this->actingAs($supervisor)

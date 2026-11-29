@@ -18,6 +18,7 @@
     <x-list-card.detail :label="__('Status')">
         <flux:badge size="sm" :color="$report->status->color()">{{ $report->status->label() }}</flux:badge>
     </x-list-card.detail>
+    <x-list-card.detail :label="__('In status')"><x-staff.status-age :report="$report" /></x-list-card.detail>
     <x-list-card.detail :label="__('Category')">{{ $report->category->label() }}</x-list-card.detail>
     <x-list-card.detail :label="__('Department')">{{ $report->department?->name ?? __('Not specified') }}</x-list-card.detail>
     <x-list-card.detail :label="__('Assigned to')">

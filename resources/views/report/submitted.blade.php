@@ -15,38 +15,7 @@
     {{-- Tracking token card --}}
     <div class="mb-8 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 text-left card-stack">
         <p class="mb-1 text-xs font-semibold uppercase tracking-wider text-zinc-400">Your tracking token</p>
-        <div class="mt-2 flex items-center gap-2"
-             x-data="{ copied: false }"
-        >
-            <code
-                id="tracking-token"
-                class="flex-1 rounded-lg bg-zinc-50 dark:bg-zinc-800 px-4 py-3 font-mono text-lg font-bold tracking-widest text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700 select-all"
-            >{{ $report->tracking_token }}</code>
-            <button
-                type="button"
-                title="Copy token"
-                class="flex size-11 shrink-0 items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-500 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
-                @click="
-                    navigator.clipboard.writeText('{{ $report->tracking_token }}')
-                        .then(() => { copied = true; setTimeout(() => copied = false, 2000); })
-                        .catch(() => {
-                            const el = document.getElementById('tracking-token');
-                            const range = document.createRange();
-                            range.selectNode(el);
-                            window.getSelection().removeAllRanges();
-                            window.getSelection().addRange(range);
-                        });
-                "
-            >
-                <flux:icon.clipboard-document class="size-5" x-show="!copied" />
-                <flux:icon.clipboard-document-check class="size-5 text-green-500" x-show="copied" />
-            </button>
-        </div>
-        <div
-            x-data="{ copied: false }"
-            class="mt-3 text-xs text-green-600 dark:text-green-400 font-medium transition-opacity"
-            :class="copied ? 'opacity-100' : 'opacity-0'"
-        >Copied to clipboard!</div>
+        <x-report.token-copy :token="$report->tracking_token" class="mt-2" />
 
         <p class="mt-4 text-sm text-zinc-500 dark:text-zinc-400">
             <strong class="font-semibold text-zinc-700 dark:text-zinc-200">Save this token.</strong>
