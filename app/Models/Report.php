@@ -6,6 +6,7 @@ use App\Casts\EncryptedWithReportKey;
 use App\Enums\ReportActivityTypeEnum;
 use App\Enums\ReportCategoryEnum;
 use App\Enums\ReportStatusEnum;
+use App\Events\CaseUpdated;
 use Carbon\CarbonInterface;
 use Database\Factories\ReportFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -254,20 +255,24 @@ class Report extends Model
      */
     public function transitionTo(ReportStatusEnum $target, User $actor, ?string $reason = null): void
     {
-        if (! $this->status->canTransitionTo($target)) {
-            throw new InvalidArgumentException(
-                "A report cannot move from {$this->status->label()} to {$target->label()}."
-            );
-        }
+        DB::transaction(function () use ($target, $actor, $reason): void {
+            $this->lockForChange();
 
-        $this->recordChange(
-            type: ReportActivityTypeEnum::STATUS_CHANGED,
-            actor: $actor,
-            attributes: ['status' => $target],
-            fromValue: $this->status->value,
-            toValue: $target->value,
-            body: $reason,
-        );
+            if (! $this->status->canTransitionTo($target)) {
+                throw new InvalidArgumentException(
+                    "A report cannot move from {$this->status->label()} to {$target->label()}."
+                );
+            }
+
+            $this->recordChange(
+                type: ReportActivityTypeEnum::STATUS_CHANGED,
+                actor: $actor,
+                attributes: ['status' => $target],
+                fromValue: $this->status->value,
+                toValue: $target->value,
+                body: $reason,
+            );
+        });
     }
 
     /**
@@ -277,18 +282,22 @@ class Report extends Model
      */
     public function assignTo(?User $assignee, ?User $actor, ?string $reason = null): void
     {
-        if ($assignee?->id === $this->assigned_to) {
-            return;
-        }
+        DB::transaction(function () use ($assignee, $actor, $reason): void {
+            $this->lockForChange();
 
-        $this->recordChange(
-            type: ReportActivityTypeEnum::ASSIGNED,
-            actor: $actor,
-            attributes: ['assigned_to' => $assignee?->id],
-            fromValue: $this->assigned_to,
-            toValue: $assignee?->id,
-            body: $reason,
-        );
+            if ($assignee?->id === $this->assigned_to) {
+                return;
+            }
+
+            $this->recordChange(
+                type: ReportActivityTypeEnum::ASSIGNED,
+                actor: $actor,
+                attributes: ['assigned_to' => $assignee?->id],
+                fromValue: $this->assigned_to,
+                toValue: $assignee?->id,
+                body: $reason,
+            );
+        });
     }
 
     public function changePriority(int $priority, User $actor): void
@@ -297,17 +306,21 @@ class Report extends Model
             throw new InvalidArgumentException("Invalid priority [{$priority}].");
         }
 
-        if ($priority === $this->priority) {
-            return;
-        }
+        DB::transaction(function () use ($priority, $actor): void {
+            $this->lockForChange();
 
-        $this->recordChange(
-            type: ReportActivityTypeEnum::PRIORITY_CHANGED,
-            actor: $actor,
-            attributes: ['priority' => $priority],
-            fromValue: $this->priority,
-            toValue: $priority,
-        );
+            if ($priority === $this->priority) {
+                return;
+            }
+
+            $this->recordChange(
+                type: ReportActivityTypeEnum::PRIORITY_CHANGED,
+                actor: $actor,
+                attributes: ['priority' => $priority],
+                fromValue: $this->priority,
+                toValue: $priority,
+            );
+        });
     }
 
     public function addNote(string $body, User $actor): ReportActivity
@@ -333,10 +346,10 @@ class Report extends Model
         string|int|null $toValue,
         ?string $body = null,
     ): void {
-        DB::transaction(function () use ($type, $actor, $attributes, $fromValue, $toValue, $body) {
+        $activity = DB::transaction(function () use ($type, $actor, $attributes, $fromValue, $toValue, $body): ReportActivity {
             $this->update($attributes);
 
-            $this->activities()->create([
+            return $this->activities()->create([
                 'user_id' => $actor?->id,
                 'is_automatic' => $actor === null,
                 'type' => $type,
@@ -345,6 +358,24 @@ class Report extends Model
                 'body' => $body,
             ]);
         });
+
+        // Listeners run only once the surrounding transaction has committed.
+        CaseUpdated::dispatch($this, $activity);
+    }
+
+    /**
+     * Lock the row and reload the case-handling fields, so a change is checked
+     * against the latest saved state rather than what this instance last saw.
+     * Must be called inside a transaction.
+     */
+    private function lockForChange(): void
+    {
+        $latest = static::query()
+            ->whereKey($this->getKey())
+            ->lockForUpdate()
+            ->firstOrFail(['status', 'assigned_to', 'priority']);
+
+        $this->forceFill($latest->only(['status', 'assigned_to', 'priority']))->syncOriginalAttributes(['status', 'assigned_to', 'priority']);
     }
 
     // ── Priority helpers ──────────────────────────────────────────────────

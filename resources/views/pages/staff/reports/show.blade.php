@@ -1,9 +1,9 @@
 <?php
 
-use App\Actions\Reports\NotifyCaseAssignment;
 use App\Enums\ReportActivityTypeEnum;
 use App\Enums\ReportStatusEnum;
 use App\Models\Report;
+use App\Models\ReportActivity;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Flux\Flux;
@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -29,6 +30,28 @@ new #[Title('Report')] class extends Component {
 
     public string $note = '';
 
+    /** The newest case log entry of any kind this page has shown. */
+    #[Locked]
+    public int $seenActivityId = 0;
+
+    /** The newest status, assignment or priority change this page has shown. */
+    #[Locked]
+    public int $seenChangeId = 0;
+
+    /** A change made by someone else, announced at the top of the page. */
+    #[Locked]
+    public ?int $updateBannerActivityId = null;
+
+    /**
+     * Log entries that change how the case is handled. Acting on a page that
+     * has not shown the latest of these could repeat or undo someone's work.
+     */
+    private const CASE_CHANGE_TYPES = [
+        ReportActivityTypeEnum::STATUS_CHANGED,
+        ReportActivityTypeEnum::ASSIGNED,
+        ReportActivityTypeEnum::PRIORITY_CHANGED,
+    ];
+
     public function mount(Report $report): void
     {
         $this->authorize('view', $report);
@@ -37,6 +60,115 @@ new #[Title('Report')] class extends Component {
 
         $this->report = $report;
         $this->syncFormState();
+        $this->markCaseSeen();
+    }
+
+    /**
+     * Polled while the page is visible: when anyone has added to the case log
+     * since the page last showed it, reload the case and announce the change.
+     */
+    public function checkForUpdates(): void
+    {
+        if ($this->latestActivityId() <= $this->seenActivityId) {
+            $this->skipRender();
+
+            return;
+        }
+
+        if ($this->leaveIfNoLongerVisible()) {
+            return;
+        }
+
+        $previouslySeenId = $this->seenActivityId;
+        $this->refreshReport();
+
+        $newestByOthers = $this->activities
+            ->filter(fn ($activity): bool => $activity->id > $previouslySeenId && $activity->user_id !== Auth::id())
+            ->sortByDesc('id')
+            ->first();
+
+        if ($newestByOthers !== null) {
+            $this->updateBannerActivityId = $newestByOthers->id;
+        }
+    }
+
+    public function dismissUpdateBanner(): void
+    {
+        $this->updateBannerActivityId = null;
+    }
+
+    /**
+     * Stop an action taken on an out-of-date page: if the status, assignee or
+     * priority changed since the page last showed them, reload the case and
+     * tell the user what changed instead of acting.
+     */
+    private function caseChangedSinceViewed(): bool
+    {
+        if ($this->latestActivityId(self::CASE_CHANGE_TYPES) <= $this->seenChangeId) {
+            return false;
+        }
+
+        $this->announceChangeAndReload();
+
+        return true;
+    }
+
+    private function announceChangeAndReload(): void
+    {
+        if ($this->leaveIfNoLongerVisible()) {
+            return;
+        }
+
+        $this->refreshReport();
+
+        $latestChange = $this->activities->firstWhere('id', $this->seenChangeId);
+        $this->updateBannerActivityId = $latestChange?->id;
+
+        Flux::toast(
+            variant: 'warning',
+            text: $latestChange
+                ? __('This case was just updated by :name (:change). Check it and try again.', [
+                    'name' => $this->actorName($latestChange),
+                    'change' => trim($latestChange->type->label().' '.($this->activitySummaries[$latestChange->id] ?? '')),
+                ])
+                : __('This case was just updated. Check it and try again.'),
+        );
+    }
+
+    /**
+     * Send the user back to the list when the case is no longer theirs to see,
+     * e.g. after it was reassigned outside their team.
+     */
+    private function leaveIfNoLongerVisible(): bool
+    {
+        if (Auth::user()->can('view', $this->report)) {
+            return false;
+        }
+
+        Flux::toast(variant: 'warning', text: __('This case was reassigned and is no longer available to you.'));
+        $this->redirectRoute('staff.reports.index', navigate: true);
+
+        return true;
+    }
+
+    /**
+     * @param  array<int, ReportActivityTypeEnum>|null  $types
+     */
+    private function latestActivityId(?array $types = null): int
+    {
+        return (int) $this->report->activities()
+            ->reorder()
+            ->when($types, fn ($query, array $types) => $query->whereIn('type', $types))
+            ->max('id');
+    }
+
+    private function actorName(ReportActivity $activity): string
+    {
+        if ($activity->is_automatic) {
+            return __('the system');
+        }
+
+        return $activity->user?->full_name ?? __('a former staff member');
     }
 
     /**
@@ -66,6 +198,10 @@ new #[Title('Report')] class extends Component {
 
         abort_if($target === null, 422);
 
+        if ($this->caseChangedSinceViewed()) {
+            return;
+        }
+
         // A repeated click queued behind the first one finds the case already moved.
         if ($this->report->status === $target) {
             return;
@@ -79,7 +215,14 @@ new #[Title('Report')] class extends Component {
             'statusReason.required' => __('Explain the outcome before marking the case :status.', ['status' => strtolower($target->label())]),
         ]);
 
-        $this->report->transitionTo($target, Auth::user(), $validated['statusReason'] ?: null);
+        try {
+            $this->report->transitionTo($target, Auth::user(), $validated['statusReason'] ?: null);
+        } catch (\InvalidArgumentException) {
+            // Someone else moved the case between the check above and saving.
+            $this->announceChangeAndReload();
+
+            return;
+        }
 
         $this->statusReason = '';
         $this->refreshReport();
@@ -87,9 +230,17 @@ new #[Title('Report')] class extends Component {
         Flux::toast(variant: 'success', text: __('Status changed to :status.', ['status' => $target->label()]));
     }
 
-    public function assign(NotifyCaseAssignment $notifyCaseAssignment): void
+    /**
+     * Notifications for the new assignee and their supervisor are sent by the
+     * CaseUpdated listener.
+     */
+    public function assign(): void
     {
         $this->authorize('assign', $this->report);
+
+        if ($this->caseChangedSinceViewed()) {
+            return;
+        }
 
         $validated = $this->validate([
             'assigneeId' => [
@@ -113,13 +264,7 @@ new #[Title('Report')] class extends Component {
             ]);
         }
 
-        $previousAssigneeId = $this->report->assigned_to;
-
         $this->report->assignTo($assignee, Auth::user(), $needsReason ? trim($this->assignmentReason) : null);
-
-        if ($assignee !== null && $assignee->id !== $previousAssigneeId) {
-            $notifyCaseAssignment->handle($this->report, $assignee, Auth::user());
-        }
 
         $this->includeSameDepartment = false;
         $this->assignmentReason = '';
@@ -140,6 +285,10 @@ new #[Title('Report')] class extends Component {
     public function updatePriority(): void
     {
         $this->authorize('changePriority', $this->report);
+
+        if ($this->caseChangedSinceViewed()) {
+            return;
+        }
 
         $validated = $this->validate([
             'priority' => ['required', Rule::in(array_map('strval', Report::PRIORITIES))],
@@ -429,7 +578,10 @@ new #[Title('Report')] class extends Component {
             $this->assignmentChanged,
             $this->activities,
             $this->activitySummaries,
+            $this->updateBanner,
         );
+
+        $this->markCaseSeen();
     }
 
     private function syncFormState(): void
@@ -437,9 +589,53 @@ new #[Title('Report')] class extends Component {
         $this->assigneeId = $this->report->assigned_to ? (string) $this->report->assigned_to : null;
         $this->priority = (string) $this->report->priority;
     }
+
+    /**
+     * Remember the newest log entries this page now shows, so later actions
+     * and polls can tell whether the case changed in the meantime.
+     */
+    private function markCaseSeen(): void
+    {
+        $this->seenActivityId = $this->latestActivityId();
+        $this->seenChangeId = $this->latestActivityId(self::CASE_CHANGE_TYPES);
+    }
+
+    /**
+     * The change announced at the top of the page, if any.
+     *
+     * @return array{name: string, ago: string, change: string}|null
+     */
+    #[Computed]
+    public function updateBanner(): ?array
+    {
+        $activity = $this->updateBannerActivityId
+            ? $this->activities->firstWhere('id', $this->updateBannerActivityId)
+            : null;
+
+        if ($activity === null) {
+            return null;
+        }
+
+        return [
+            'name' => $this->actorName($activity),
+            'ago' => $activity->created_at->diffForHumans(),
+            'change' => trim($activity->type->label().' '.($this->activitySummaries[$activity->id] ?? '')),
+        ];
+    }
 }; ?>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-6" wire:poll.20s.visible="checkForUpdates">
+    @if ($this->updateBanner)
+        <flux:callout icon="arrow-path" color="sky">
+            <flux:callout.text>
+                {{ __('Updated by :name :ago: :change', $this->updateBanner) }}
+            </flux:callout.text>
+            <x-slot name="controls">
+                <flux:button icon="x-mark" variant="ghost" size="sm" wire:click="dismissUpdateBanner" :aria-label="__('Dismiss')" />
+            </x-slot>
+        </flux:callout>
+    @endif
+
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
             <flux:link :href="route('staff.reports.index')" wire:navigate class="text-sm">

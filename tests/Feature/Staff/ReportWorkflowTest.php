@@ -778,6 +778,95 @@ class ReportWorkflowTest extends TestCase
             ->assertDontSee('Move to Investigating');
     }
 
+    // ── Keeping open pages up to date ─────────────────────────────────────
+
+    public function test_a_status_change_from_an_out_of_date_page_is_stopped_and_the_page_reloaded(): void
+    {
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create([
+            'first_name' => 'Farai', 'last_name' => 'Ncube', 'supervisor_id' => $supervisor->id,
+        ]);
+        $report = Report::factory()->assignedTo($investigator)->withStatus(ReportStatusEnum::UNDER_REVIEW)->create();
+
+        $this->actingAs($supervisor);
+        $supervisorPage = Livewire::test('pages::staff.reports.show', ['report' => $report]);
+
+        $report->fresh()->transitionTo(ReportStatusEnum::INVESTIGATING, $investigator);
+
+        $supervisorPage
+            ->set('statusReason', 'Not worth pursuing.')
+            ->call('changeStatus', ReportStatusEnum::CLOSED->value)
+            ->assertHasNoErrors()
+            ->assertSee('Updated by Farai Ncube')
+            ->assertSee('Move to Resolved');
+
+        $this->assertSame(ReportStatusEnum::INVESTIGATING, $report->fresh()->status);
+        $this->assertSame(1, $report->activities()->where('type', ReportActivityTypeEnum::STATUS_CHANGED)->count());
+    }
+
+    public function test_assignment_and_priority_changes_from_an_out_of_date_page_are_stopped(): void
+    {
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
+        $otherAdmin = User::factory()->withRole(RoleEnum::ADMIN)->create();
+        $first = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        $second = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        $report = Report::factory()->withStatus(ReportStatusEnum::RECEIVED)->create(['priority' => 2]);
+
+        $this->actingAs($admin);
+        $page = Livewire::test('pages::staff.reports.show', ['report' => $report]);
+
+        $report->fresh()->assignTo($first, $otherAdmin);
+
+        $page->set('assigneeId', (string) $second->id)->call('assign')->assertHasNoErrors();
+        $this->assertSame($first->id, $report->fresh()->assigned_to);
+
+        $report->fresh()->changePriority(1, $otherAdmin);
+
+        $page->set('priority', '3')
+            ->assertSet('priority', '1');
+        $this->assertSame(1, $report->fresh()->priority);
+    }
+
+    public function test_polling_shows_changes_made_by_others_but_not_your_own(): void
+    {
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create([
+            'first_name' => 'Farai', 'last_name' => 'Ncube', 'supervisor_id' => $supervisor->id,
+        ]);
+        $report = Report::factory()->assignedTo($investigator)->withStatus(ReportStatusEnum::UNDER_REVIEW)->create();
+
+        $this->actingAs($supervisor);
+        $page = Livewire::test('pages::staff.reports.show', ['report' => $report])
+            ->set('note', 'Supervisor check-in.')
+            ->call('addNote')
+            ->call('checkForUpdates')
+            ->assertDontSee('Updated by');
+
+        $report->fresh()->transitionTo(ReportStatusEnum::INVESTIGATING, $investigator);
+
+        $page->call('checkForUpdates')
+            ->assertSee('Updated by Farai Ncube')
+            ->assertSee('Move to Resolved')
+            ->call('dismissUpdateBanner')
+            ->assertDontSee('Updated by');
+    }
+
+    public function test_polling_leaves_a_case_the_viewer_can_no_longer_see(): void
+    {
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $teamMember = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['supervisor_id' => $supervisor->id]);
+        $outsider = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        $report = Report::factory()->assignedTo($teamMember)->withStatus(ReportStatusEnum::UNDER_REVIEW)->create();
+
+        $this->actingAs($supervisor);
+        $page = Livewire::test('pages::staff.reports.show', ['report' => $report]);
+
+        $report->fresh()->assignTo($outsider, $admin);
+
+        $page->call('checkForUpdates')->assertRedirect(route('staff.reports.index'));
+    }
+
     public function test_empty_note_is_rejected(): void
     {
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();

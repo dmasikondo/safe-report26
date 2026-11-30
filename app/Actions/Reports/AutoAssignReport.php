@@ -22,8 +22,6 @@ class AutoAssignReport
 {
     public const REASON = 'Assigned automatically to the investigator with the fewest open cases.';
 
-    public function __construct(public NotifyCaseAssignment $notifyCaseAssignment) {}
-
     public function handle(Report $report): ?User
     {
         if ($report->category === ReportCategoryEnum::SEXUAL_HARASSMENT) {
@@ -44,8 +42,8 @@ class AutoAssignReport
             return null;
         }
 
+        // The CaseUpdated listener notifies the investigator and their supervisor.
         $report->assignTo($investigator, actor: null, reason: self::REASON);
-        $this->notifyCaseAssignment->handle($report, $investigator, actor: null);
 
         return $investigator;
     }
