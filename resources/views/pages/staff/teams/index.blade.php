@@ -3,11 +3,13 @@
 use App\Enums\RoleEnum;
 use App\Models\User;
 use App\Support\TeamBalance;
+use App\Support\TeamCaseMetrics;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 new #[Title('Teams')] class extends Component {
@@ -18,9 +20,71 @@ new #[Title('Teams')] class extends Component {
      */
     public array $selectedSupervisor = [];
 
+    /** Comparison table and team card order: name or a TeamCaseMetrics metric. */
+    #[Url]
+    public string $sort = 'name';
+
+    #[Url]
+    public string $direction = 'asc';
+
+    private const SORTABLE = ['name', 'team_count', 'total', 'open', 'open_per_investigator', 'high', 'stale', 'finished', 'finish_rate'];
+
     public function mount(): void
     {
         $this->authorize('manageTeams', User::class);
+
+        if (! in_array($this->sort, self::SORTABLE, true)) {
+            $this->sort = 'name';
+        }
+    }
+
+    /**
+     * Sort by a column; choosing the same column again reverses the order.
+     * Numbers start with the largest first.
+     */
+    public function sortBy(string $column): void
+    {
+        if (! in_array($column, self::SORTABLE, true)) {
+            return;
+        }
+
+        if ($this->sort === $column) {
+            $this->direction = $this->direction === 'asc' ? 'desc' : 'asc';
+
+            return;
+        }
+
+        $this->sort = $column;
+        $this->direction = $column === 'name' ? 'asc' : 'desc';
+    }
+
+    #[Computed]
+    public function metrics(): TeamCaseMetrics
+    {
+        return new TeamCaseMetrics($this->supervisors);
+    }
+
+    /**
+     * Supervisors in the chosen order. Teams with no value for the sort
+     * metric (e.g. no cases yet) go last.
+     *
+     * @return Collection<int, User>
+     */
+    #[Computed]
+    public function sortedSupervisors(): Collection
+    {
+        $valueFor = fn (User $supervisor) => match ($this->sort) {
+            'name' => mb_strtolower($supervisor->full_name),
+            'team_count' => $supervisor->team_count,
+            default => $this->metrics->forTeam($supervisor)[$this->sort],
+        };
+
+        [$withValue, $withoutValue] = $this->supervisors->partition(fn (User $supervisor): bool => $valueFor($supervisor) !== null);
+
+        return $withValue
+            ->sortBy($valueFor, SORT_REGULAR, descending: $this->direction === 'desc')
+            ->concat($withoutValue)
+            ->values();
     }
 
     /**
@@ -137,7 +201,7 @@ new #[Title('Teams')] class extends Component {
 
     private function forgetTeams(): void
     {
-        unset($this->supervisors, $this->unassigned, $this->balance);
+        unset($this->supervisors, $this->unassigned, $this->balance, $this->metrics, $this->sortedSupervisors);
     }
 }; ?>
 
@@ -147,15 +211,102 @@ new #[Title('Teams')] class extends Component {
         <flux:text class="mt-1">{{ __('Place each investigator in a supervisor\'s team. Teams well above or below the fair share are flagged.') }}</flux:text>
     </div>
 
-    <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-zinc-600 dark:text-zinc-400">
-        <span>{{ trans_choice(':count investigator|:count investigators', $this->balance->investigatorCount, ['count' => $this->balance->investigatorCount]) }}</span>
-        <span>{{ trans_choice(':count supervisor|:count supervisors', $this->balance->supervisorCount, ['count' => $this->balance->supervisorCount]) }}</span>
-        <span>{{ __('Fair share: :fair each', ['fair' => $this->balance->fairShareLabel()]) }}</span>
-        <span>{{ trans_choice(':count unassigned|:count unassigned', $this->unassigned->count(), ['count' => $this->unassigned->count()]) }}</span>
-    </div>
+    {{-- Headline numbers --}}
+    @php $overall = $this->metrics->overall(); @endphp
+    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        @foreach ([
+            ['label' => __('Supervisors'), 'value' => $this->balance->supervisorCount],
+            ['label' => __('Investigators'), 'value' => $this->balance->investigatorCount],
+            ['label' => __('Fair share each'), 'value' => $this->balance->fairShareLabel()],
+            ['label' => __('Without a supervisor'), 'value' => $this->unassigned->count(), 'alert' => $this->unassigned->isNotEmpty(), 'href' => '#unassigned'],
+            ['label' => __('Team cases open'), 'value' => $overall['open']],
+            ['label' => __('Resolution rate'), 'value' => $overall['finish_rate'] === null ? '—' : $overall['finish_rate'].'%'],
+        ] as $headline)
+            <div wire:key="headline-{{ $loop->index }}" class="rounded-xl border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900">
+                <dt class="text-sm text-zinc-600 dark:text-zinc-400">
+                    @isset($headline['href'])
+                        <a href="{{ $headline['href'] }}" class="hover:underline">{{ $headline['label'] }}</a>
+                    @else
+                        {{ $headline['label'] }}
+                    @endisset
+                </dt>
+                <dd @class(['text-2xl font-semibold tabular-nums', 'text-amber-700 dark:text-amber-300' => $headline['alert'] ?? false])>{{ $headline['value'] }}</dd>
+            </div>
+        @endforeach
+    </dl>
+
+    {{-- Team comparison --}}
+    @if ($this->supervisors->isNotEmpty())
+        <flux:card class="flex flex-col gap-3">
+            <div>
+                <flux:heading size="lg">{{ __('Team comparison') }}</flux:heading>
+                <flux:text class="mt-1 text-sm">
+                    {{ __('Cases assigned to each supervisor or their investigators. Green is better than the average team, red is worse. Select a column to sort.') }}
+                </flux:text>
+            </div>
+
+            <flux:table>
+                <flux:table.columns>
+                    @foreach ([
+                        'name' => __('Team'),
+                        'team_count' => __('Investigators'),
+                        'total' => __('Total cases'),
+                        'open' => __('Open'),
+                        'open_per_investigator' => __('Open per investigator'),
+                        'high' => __('High priority'),
+                        'stale' => __('No update in :days days', ['days' => (int) config('safereport.stale_case_days')]),
+                        'finished' => __('Resolved or closed'),
+                        'finish_rate' => __('Resolution rate'),
+                    ] as $column => $heading)
+                        <flux:table.column
+                            wire:key="column-{{ $column }}"
+                            sortable
+                            :sorted="$sort === $column"
+                            :direction="$direction"
+                            wire:click="sortBy('{{ $column }}')"
+                            :class="$column === 'name' ? 'min-w-40 whitespace-normal' : 'whitespace-normal'"
+                        >{{ $heading }}</flux:table.column>
+                    @endforeach
+                </flux:table.columns>
+
+                <flux:table.rows>
+                    @foreach ($this->sortedSupervisors as $supervisor)
+                        @php $teamMetrics = $this->metrics->forTeam($supervisor); @endphp
+                        <flux:table.row wire:key="comparison-{{ $supervisor->id }}">
+                            <flux:table.cell class="whitespace-normal">
+                                <x-staff.user-link :user="$supervisor" class="font-medium" />
+                                <span class="block text-xs text-zinc-500">{{ $supervisor->department?->name ?? __('No department') }}</span>
+                            </flux:table.cell>
+                            <flux:table.cell class="tabular-nums">{{ $supervisor->team_count }}</flux:table.cell>
+                            <flux:table.cell><x-staff.team-metric-value :metrics="$this->metrics" metric="total" :value="$teamMetrics['total']" /></flux:table.cell>
+                            <flux:table.cell><x-staff.team-metric-value :metrics="$this->metrics" metric="open" :value="$teamMetrics['open']" /></flux:table.cell>
+                            <flux:table.cell><x-staff.team-metric-value :metrics="$this->metrics" metric="open_per_investigator" :value="$teamMetrics['open_per_investigator']" /></flux:table.cell>
+                            <flux:table.cell><x-staff.team-metric-value :metrics="$this->metrics" metric="high" :value="$teamMetrics['high']" /></flux:table.cell>
+                            <flux:table.cell><x-staff.team-metric-value :metrics="$this->metrics" metric="stale" :value="$teamMetrics['stale']" /></flux:table.cell>
+                            <flux:table.cell><x-staff.team-metric-value :metrics="$this->metrics" metric="finished" :value="$teamMetrics['finished']" /></flux:table.cell>
+                            <flux:table.cell><x-staff.team-metric-value :metrics="$this->metrics" metric="finish_rate" :value="$teamMetrics['finish_rate']" suffix="%" /></flux:table.cell>
+                        </flux:table.row>
+                    @endforeach
+
+                    @if ($this->metrics->canCompare())
+                        <flux:table.row class="bg-zinc-50 font-medium dark:bg-zinc-800/50">
+                            <flux:table.cell>{{ __('Average team') }}</flux:table.cell>
+                            <flux:table.cell class="tabular-nums">{{ $this->balance->fairShareLabel() }}</flux:table.cell>
+                            @foreach (['total', 'open', 'open_per_investigator', 'high', 'stale', 'finished', 'finish_rate'] as $metric)
+                                @php $average = $this->metrics->average($metric); @endphp
+                                <flux:table.cell wire:key="average-{{ $metric }}" class="tabular-nums">
+                                    {{ App\Support\TeamCaseMetrics::format($average) }}{{ $metric === 'finish_rate' && $average !== null ? '%' : '' }}
+                                </flux:table.cell>
+                            @endforeach
+                        </flux:table.row>
+                    @endif
+                </flux:table.rows>
+            </flux:table>
+        </flux:card>
+    @endif
 
     {{-- Unassigned investigators --}}
-    <flux:card>
+    <flux:card id="unassigned" class="scroll-mt-6">
         <flux:heading size="lg">{{ __('Investigators without a supervisor') }}</flux:heading>
 
         @if ($this->unassigned->isEmpty())
@@ -205,10 +356,11 @@ new #[Title('Teams')] class extends Component {
 
     {{-- Supervisor teams --}}
     <div class="grid gap-5 lg:grid-cols-2">
-        @foreach ($this->supervisors as $supervisor)
+        @foreach ($this->sortedSupervisors as $supervisor)
             @php
                 $status = $this->balance->statusFor($supervisor->team_count);
                 $difference = $this->balance->differenceFor($supervisor->team_count);
+                $teamMetrics = $this->metrics->forTeam($supervisor);
             @endphp
 
             <flux:card wire:key="supervisor-{{ $supervisor->id }}" class="flex flex-col gap-4">
@@ -229,6 +381,28 @@ new #[Title('Teams')] class extends Component {
                         <flux:badge color="green" size="sm">{{ __('Balanced') }}</flux:badge>
                     @endif
                 </div>
+
+                <dl class="grid grid-cols-2 gap-3 rounded-lg bg-zinc-50 p-3 text-sm sm:grid-cols-4 dark:bg-zinc-800/50">
+                    @foreach ([
+                        'total' => __('Total cases'),
+                        'open' => __('Open'),
+                        'stale' => __('No update in :days days', ['days' => (int) config('safereport.stale_case_days')]),
+                        'finish_rate' => __('Resolution rate'),
+                    ] as $metric => $metricLabel)
+                        <div wire:key="team-{{ $supervisor->id }}-{{ $metric }}">
+                            <dt class="text-xs text-zinc-500">{{ $metricLabel }}</dt>
+                            <dd class="text-lg font-semibold">
+                                <x-staff.team-metric-value
+                                    :metrics="$this->metrics"
+                                    :metric="$metric"
+                                    :value="$teamMetrics[$metric]"
+                                    :suffix="$metric === 'finish_rate' ? '%' : ''"
+                                    :show-average="true"
+                                />
+                            </dd>
+                        </div>
+                    @endforeach
+                </dl>
 
                 @if ($supervisor->team->isEmpty())
                     <flux:text class="text-sm">{{ __('No investigators yet.') }}</flux:text>
@@ -251,7 +425,13 @@ new #[Title('Teams')] class extends Component {
                                         </flux:select>
                                         <flux:button type="submit" size="sm">{{ __('Move') }}</flux:button>
                                     @endif
-                                    <flux:button type="button" size="sm" variant="ghost" wire:click="unassign({{ $investigator->id }})">{{ __('Remove') }}</flux:button>
+                                    <flux:button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        wire:click="unassign({{ $investigator->id }})"
+                                        wire:confirm="{{ __('Remove :investigator from :supervisor\'s team? Their cases stay assigned to them.', ['investigator' => $investigator->full_name, 'supervisor' => $supervisor->full_name]) }}"
+                                    >{{ __('Remove') }}</flux:button>
                                 </form>
                             </li>
                         @endforeach

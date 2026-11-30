@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Staff;
 
+use App\Enums\ReportStatusEnum;
 use App\Enums\RoleEnum;
+use App\Models\Report;
 use App\Models\User;
 use App\Support\TeamBalance;
+use App\Support\TeamCaseMetrics;
 use Database\Seeders\DemoStaffSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -138,6 +141,78 @@ class TeamManagementTest extends TestCase
         $this->assertSame(TeamBalance::BALANCED, $uneven->statusFor(4));
 
         $this->assertSame(TeamBalance::BALANCED, (new TeamBalance(5, 0))->statusFor(5));
+    }
+
+    // ── Case metrics ──────────────────────────────────────────────────────
+
+    public function test_team_metrics_count_the_supervisors_and_their_investigators_cases(): void
+    {
+        $fast = $this->supervisor(['first_name' => 'Fast']);
+        $slow = $this->supervisor(['first_name' => 'Slow']);
+        $fastInvestigator = $this->investigator(['supervisor_id' => $fast->id]);
+        $slowInvestigator = $this->investigator(['supervisor_id' => $slow->id]);
+        $loneInvestigator = $this->investigator();
+
+        // Fast team: 4 cases, 3 finished (one the supervisor's own), 1 open high priority.
+        Report::factory()->assignedTo($fast)->withStatus(ReportStatusEnum::RESOLVED)->create();
+        Report::factory()->assignedTo($fastInvestigator)->withStatus(ReportStatusEnum::RESOLVED)->create();
+        Report::factory()->assignedTo($fastInvestigator)->withStatus(ReportStatusEnum::CLOSED)->create();
+        Report::factory()->assignedTo($fastInvestigator)->highPriority()->create();
+
+        // Slow team: 2 open cases, one untouched for longer than the stale limit.
+        Report::factory()->assignedTo($slowInvestigator)->create();
+        Report::factory()->assignedTo($slowInvestigator)->create([
+            'created_at' => now()->subDays((int) config('safereport.stale_case_days') + 1),
+        ]);
+
+        // Not in any team, and unassigned: counted nowhere.
+        Report::factory()->assignedTo($loneInvestigator)->create();
+        Report::factory()->create();
+
+        $supervisors = User::query()->whereKey([$fast->id, $slow->id])
+            ->withCount(['team' => fn ($query) => $query->active()->withRole(RoleEnum::INVESTIGATOR)])
+            ->get();
+        $metrics = new TeamCaseMetrics($supervisors);
+
+        $this->assertSame(
+            ['total' => 4, 'open' => 1, 'high' => 1, 'stale' => 0, 'finished' => 3, 'finish_rate' => 75, 'open_per_investigator' => 1.0],
+            $metrics->forTeam($supervisors->firstWhere('id', $fast->id)),
+        );
+        $this->assertSame(
+            ['total' => 2, 'open' => 2, 'high' => 0, 'stale' => 1, 'finished' => 0, 'finish_rate' => 0, 'open_per_investigator' => 2.0],
+            $metrics->forTeam($supervisors->firstWhere('id', $slow->id)),
+        );
+
+        $this->assertSame(37.5, $metrics->average('finish_rate'));
+        $this->assertSame('better', $metrics->standing('finish_rate', 75));
+        $this->assertSame('worse', $metrics->standing('stale', 1));
+        $this->assertSame('neutral', $metrics->standing('total', 4));
+        $this->assertSame(
+            ['total' => 6, 'open' => 3, 'high' => 1, 'stale' => 1, 'finished' => 3, 'finish_rate' => 50],
+            $metrics->overall(),
+        );
+    }
+
+    public function test_teams_page_compares_teams_and_sorts_by_a_metric(): void
+    {
+        $this->actingAs(User::factory()->withRole(RoleEnum::ADMIN)->create());
+        $alpha = $this->supervisor(['first_name' => 'Alpha', 'last_name' => 'Lead']);
+        $zulu = $this->supervisor(['first_name' => 'Zulu', 'last_name' => 'Lead']);
+        Report::factory()->assignedTo($zulu)->count(3)->create();
+        Report::factory()->assignedTo($alpha)->create();
+
+        Livewire::test('pages::staff.teams.index')
+            ->assertSee('Team comparison')
+            ->assertSee('Average team')
+            ->assertSeeInOrder(['Alpha Lead', 'Zulu Lead'])
+            ->call('sortBy', 'open')
+            ->assertSet('sort', 'open')
+            ->assertSet('direction', 'desc')
+            ->assertSeeInOrder(['Team comparison', 'Zulu Lead', 'Alpha Lead'])
+            ->call('sortBy', 'open')
+            ->assertSet('direction', 'asc')
+            ->call('sortBy', 'not-a-column')
+            ->assertSet('sort', 'open');
     }
 
     // ── Demo data ─────────────────────────────────────────────────────────
