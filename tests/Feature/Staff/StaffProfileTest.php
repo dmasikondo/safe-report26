@@ -123,10 +123,12 @@ class StaffProfileTest extends TestCase
             ->assertDontSee($closedCase->reference)
             ->assertDontSee($someoneElsesCase->reference)
             ->assertDontSee($openCase->subject)
-            ->assertDontSee($openCase->tracking_token)
-            ->assertSee('1 open')
-            ->assertSee('1 high priority')
-            ->assertSee('1 resolved or closed');
+            ->assertDontSee($openCase->tracking_token);
+
+        $this->assertSame(
+            ['open' => 1, 'high' => 1, 'stale' => 0, 'closed' => 1, 'all' => 2],
+            array_map(fn (array $filter): int => $filter['count'], $component->instance()->caseFilters),
+        );
 
         $component->set('cases', 'closed')
             ->assertSee($closedCase->reference)
@@ -135,6 +137,64 @@ class StaffProfileTest extends TestCase
         $component->set('cases', 'all')
             ->assertSee($closedCase->reference)
             ->assertSee($openCase->reference);
+    }
+
+    public function test_case_count_tiles_are_links_that_filter_the_list(): void
+    {
+        $this->actingAs(User::factory()->withRole(RoleEnum::ADMIN)->create());
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        $urgent = Report::factory()->assignedTo($investigator)->highPriority()->create();
+        $routine = Report::factory()->assignedTo($investigator)->create(['priority' => 1]);
+        $stale = Report::factory()->assignedTo($investigator)->create([
+            'priority' => 1,
+            'created_at' => now()->subDays((int) config('safereport.stale_case_days') + 1),
+        ]);
+
+        Livewire::test('pages::staff.users.show', ['user' => $investigator])
+            ->assertSee(route('staff.users.show', [$investigator, 'cases' => 'high']), false)
+            ->assertSee(route('staff.users.show', [$investigator, 'cases' => 'stale']), false)
+            ->assertSee(route('staff.users.show', [$investigator, 'cases' => 'closed']), false)
+            ->set('cases', 'high')
+            ->assertSee($urgent->reference)
+            ->assertDontSee($routine->reference)
+            ->set('cases', 'stale')
+            ->assertSee($stale->reference)
+            ->assertDontSee($routine->reference)
+            ->assertSee('No update in');
+
+        $this->get(route('staff.users.show', [$investigator, 'cases' => 'high']))
+            ->assertSee($urgent->reference)
+            ->assertDontSee($routine->reference);
+    }
+
+    public function test_an_unknown_case_filter_falls_back_to_open_cases(): void
+    {
+        $this->actingAs(User::factory()->withRole(RoleEnum::ADMIN)->create());
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+
+        Livewire::test('pages::staff.users.show', ['user' => $investigator])
+            ->set('cases', 'bogus')
+            ->assertSet('cases', 'open');
+
+        Livewire::withQueryParams(['cases' => 'bogus'])
+            ->test('pages::staff.users.show', ['user' => $investigator])
+            ->assertSet('cases', 'open');
+    }
+
+    public function test_supervisor_team_list_links_open_and_stale_counts_to_each_profile(): void
+    {
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['supervisor_id' => $supervisor->id]);
+        Report::factory()->assignedTo($investigator)->create([
+            'created_at' => now()->subDays((int) config('safereport.stale_case_days') + 1),
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('staff.users.show', $supervisor))
+            ->assertSee('1 open case')
+            ->assertSee('1 stale')
+            ->assertSee(route('staff.users.show', [$investigator, 'cases' => 'stale']), false);
     }
 
     public function test_investigator_sees_their_own_cases_on_their_profile(): void
