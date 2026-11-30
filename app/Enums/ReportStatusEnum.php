@@ -57,7 +57,7 @@ enum ReportStatusEnum: string
     {
         return match ($this) {
             self::SUBMITTED => 'Waiting to be opened by a case handler.',
-            self::RECEIVED => 'Opened by staff. Assign an investigator and begin assessing the report.',
+            self::RECEIVED => 'Opened by staff. Waiting for the review to begin.',
             self::UNDER_REVIEW => 'Assess the report and decide whether to investigate or close it.',
             self::INVESTIGATING => 'Formal investigation under way. Record findings in the case log.',
             self::RESOLVED => 'Concluded with a recorded outcome. Can be reopened if new information arrives.',

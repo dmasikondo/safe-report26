@@ -5,6 +5,7 @@ use App\Enums\ReportActivityTypeEnum;
 use App\Enums\ReportStatusEnum;
 use App\Models\Report;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -64,6 +65,11 @@ new #[Title('Report')] class extends Component {
         $target = ReportStatusEnum::tryFrom($status);
 
         abort_if($target === null, 422);
+
+        // A repeated click queued behind the first one finds the case already moved.
+        if ($this->report->status === $target) {
+            return;
+        }
 
         $this->authorize('changeStatus', [$this->report, $target]);
 
@@ -145,6 +151,85 @@ new #[Title('Report')] class extends Component {
         Flux::toast(variant: 'success', text: __('Priority updated.'));
     }
 
+    /**
+     * Save the priority as soon as a new one is chosen.
+     */
+    public function updatedPriority(): void
+    {
+        $this->updatePriority();
+    }
+
+    /**
+     * The assigned investigator's first note on a received case starts the review.
+     */
+    #[Computed]
+    public function firstNoteStartsReview(): bool
+    {
+        return $this->report->status === ReportStatusEnum::RECEIVED
+            && $this->report->isAssignedTo(Auth::user())
+            && Auth::user()->can('changeStatus', [$this->report, ReportStatusEnum::UNDER_REVIEW]);
+    }
+
+    #[Computed]
+    public function statusChangedAt(): CarbonInterface
+    {
+        return $this->report->statusChangedAt();
+    }
+
+    /**
+     * What the current status means for the person viewing the case.
+     */
+    #[Computed]
+    public function statusGuidance(): string
+    {
+        if ($this->report->status !== ReportStatusEnum::RECEIVED) {
+            return __($this->report->status->staffDescription());
+        }
+
+        if ($this->report->isAssignedTo(Auth::user())) {
+            return __('Assigned to you and ready for review.');
+        }
+
+        if ($this->report->assignee === null) {
+            return __('Opened by staff. Assign an investigator to begin the review.');
+        }
+
+        return __('Opened by staff. Waiting for :name to begin the review.', ['name' => $this->report->assignee->full_name]);
+    }
+
+    /**
+     * Why some workflow steps are not offered to the current user, if any are hidden.
+     */
+    #[Computed]
+    public function statusActionsHint(): ?string
+    {
+        $hiddenTransitions = array_filter(
+            $this->report->status->allowedTransitions(),
+            fn (ReportStatusEnum $target): bool => ! in_array($target, $this->availableTransitions, true),
+        );
+
+        if ($hiddenTransitions === []) {
+            return null;
+        }
+
+        if (! $this->report->isAssignedTo(Auth::user())) {
+            return __('Only the assigned investigator or their supervisor can change the status.');
+        }
+
+        return $this->report->status->isActive()
+            ? __('Only a supervisor can close this case.')
+            : __('Only a supervisor can reopen this case.');
+    }
+
+    /**
+     * Whether a different assignee is selected than the one saved.
+     */
+    #[Computed]
+    public function assignmentChanged(): bool
+    {
+        return (string) ($this->assigneeId ?? '') !== (string) ($this->report->assigned_to ?? '');
+    }
+
     public function addNote(): void
     {
         $this->authorize('addNote', $this->report);
@@ -153,12 +238,9 @@ new #[Title('Report')] class extends Component {
             'note' => ['required', 'string', 'max:5000'],
         ]);
 
-        $this->report->addNote($validated['note'], Auth::user());
+        $movedToReview = $this->firstNoteStartsReview;
 
-        // The assigned investigator's first note on a received case starts the review.
-        $movedToReview = $this->report->status === ReportStatusEnum::RECEIVED
-            && $this->report->isAssignedTo(Auth::user())
-            && Auth::user()->can('changeStatus', [$this->report, ReportStatusEnum::UNDER_REVIEW]);
+        $this->report->addNote($validated['note'], Auth::user());
 
         if ($movedToReview) {
             $this->report->transitionTo(ReportStatusEnum::UNDER_REVIEW, Auth::user(), __('Moved to under review when the first note was added.'));
@@ -337,7 +419,17 @@ new #[Title('Report')] class extends Component {
         $this->report->refresh();
         $this->syncFormState();
 
-        unset($this->availableTransitions, $this->statusReasonRequired, $this->activities, $this->activitySummaries);
+        unset(
+            $this->availableTransitions,
+            $this->statusReasonRequired,
+            $this->firstNoteStartsReview,
+            $this->statusChangedAt,
+            $this->statusGuidance,
+            $this->statusActionsHint,
+            $this->assignmentChanged,
+            $this->activities,
+            $this->activitySummaries,
+        );
     }
 
     private function syncFormState(): void
@@ -359,7 +451,19 @@ new #[Title('Report')] class extends Component {
                 <flux:badge size="sm" :color="$report->status->color()">{{ $report->status->label() }}</flux:badge>
                 <flux:badge size="sm" :color="$report->priorityColor()">{{ __(':priority priority', ['priority' => $report->priorityLabel()]) }}</flux:badge>
                 <flux:badge size="sm">{{ $report->category->label() }}</flux:badge>
+                @if ($report->isStale())
+                    <flux:badge size="sm" color="amber" icon="clock">
+                        {{ __('No update in :days days', ['days' => (int) $this->statusChangedAt->diffInDays(now())]) }}
+                    </flux:badge>
+                @endif
             </div>
+            <flux:text size="sm" class="mt-2">
+                @if ($report->assignee)
+                    {{ __('Assigned to') }} <x-staff.user-link :user="$report->assignee" />@if ($report->isAssignedTo(auth()->user())) {{ __('(me)') }}@endif
+                @else
+                    <span class="text-zinc-400">{{ __('Unassigned') }}</span>
+                @endif
+            </flux:text>
         </div>
     </div>
 
@@ -438,10 +542,26 @@ new #[Title('Report')] class extends Component {
                 <flux:text class="mt-1">{{ __('Internal only — never shown to the reporter.') }}</flux:text>
 
                 @can('addNote', $report)
-                    <form wire:submit="addNote" class="mt-4 flex flex-col gap-3">
-                        <flux:textarea wire:model="note" :label="__('Add a note')" rows="3" :placeholder="__('Findings, interview summaries, next steps…')" />
-                        <div>
+                    <form
+                        wire:submit="addNote"
+                        x-data
+                        x-on:keydown.ctrl.enter.prevent="$wire.addNote()"
+                        x-on:keydown.meta.enter.prevent="$wire.addNote()"
+                        class="mt-4 flex flex-col gap-3"
+                    >
+                        <flux:textarea
+                            wire:model="note"
+                            :label="__('Add a note')"
+                            :description="$this->firstNoteStartsReview ? __('Your first note will move this case to Under Review.') : null"
+                            rows="3"
+                            maxlength="5000"
+                            :placeholder="__('Findings, interview summaries, next steps…')"
+                        />
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <flux:button type="submit" variant="primary" size="sm">{{ __('Add note') }}</flux:button>
+                            <flux:text size="sm">
+                                {{ __('Ctrl+Enter to add') }} · <span x-text="($wire.note ?? '').length">0</span> / 5000
+                            </flux:text>
                         </div>
                     </form>
                 @endcan
@@ -478,19 +598,18 @@ new #[Title('Report')] class extends Component {
         </div>
 
         {{-- ── Case management sidebar ───────────────────────────────── --}}
-        <div class="flex flex-col gap-6">
+        <div class="flex flex-col gap-6 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
             <flux:card>
                 <flux:heading size="lg">{{ __('Status') }}</flux:heading>
 
-                @php($statusChangedAt = $report->statusChangedAt())
                 <div class="mt-3 flex flex-col gap-1">
                     <div class="flex flex-wrap items-center gap-2">
                         <flux:badge size="sm" :color="$report->status->color()">{{ $report->status->label() }}</flux:badge>
-                        <flux:text size="sm" title="{{ $statusChangedAt->format('j M Y, H:i') }}">
-                            {{ __('Since :date (:ago)', ['date' => $statusChangedAt->format('j M Y'), 'ago' => $statusChangedAt->diffForHumans()]) }}
+                        <flux:text size="sm" title="{{ $this->statusChangedAt->format('j M Y, H:i') }}">
+                            {{ __('Since :date (:ago)', ['date' => $this->statusChangedAt->format('j M Y'), 'ago' => $this->statusChangedAt->diffForHumans()]) }}
                         </flux:text>
                     </div>
-                    <flux:text size="sm">{{ __($report->status->staffDescription()) }}</flux:text>
+                    <flux:text size="sm">{{ $this->statusGuidance }}</flux:text>
                 </div>
 
                 @if (count($this->availableTransitions) > 0)
@@ -500,7 +619,7 @@ new #[Title('Report')] class extends Component {
                             :label="$this->statusReasonRequired ? __('Reason (required to resolve or close)') : __('Reason (optional, recorded in the case log)')"
                             rows="2"
                         />
-                        <div class="flex flex-wrap gap-2">
+                        <div class="flex flex-wrap gap-2" wire:loading.class="pointer-events-none opacity-60" wire:target="changeStatus">
                             @foreach ($this->availableTransitions as $transition)
                                 <flux:button
                                     wire:key="transition-{{ $transition->value }}"
@@ -517,9 +636,12 @@ new #[Title('Report')] class extends Component {
                                 </flux:button>
                             @endforeach
                         </div>
+                        @if ($this->statusActionsHint)
+                            <flux:text size="sm">{{ $this->statusActionsHint }}</flux:text>
+                        @endif
                     </div>
                 @else
-                    <flux:text class="mt-2">{{ __('No status changes available to you.') }}</flux:text>
+                    <flux:text size="sm" class="mt-4">{{ $this->statusActionsHint ?? __('No status changes available to you.') }}</flux:text>
                 @endif
             </flux:card>
 
@@ -532,7 +654,7 @@ new #[Title('Report')] class extends Component {
                             <flux:select.option value="">{{ __('Unassigned') }}</flux:select.option>
                             @foreach ($this->assignableStaff as $staff)
                                 <flux:select.option wire:key="staff-{{ $staff->id }}" :value="$staff->id">
-                                    {{ $staff->full_name }} ({{ collect([$staff->roleLabels(), $staff->department?->name])->filter()->join(' · ') }})@if ($report->department_id !== null && $staff->department_id === $report->department_id) — {{ __('same department') }}@endif
+                                    {{ $staff->full_name }}@if ($staff->id === auth()->id()) {{ __('(me)') }}@endif ({{ collect([$staff->roleLabels(), $staff->department?->name])->filter()->join(' · ') }})@if ($report->department_id !== null && $staff->department_id === $report->department_id) — {{ __('same department') }}@endif
                                 </flux:select.option>
                             @endforeach
                         </flux:select>
@@ -556,11 +678,11 @@ new #[Title('Report')] class extends Component {
                             />
                         @endif
                         <div>
-                            <flux:button type="submit" size="sm">{{ __('Save assignment') }}</flux:button>
+                            <flux:button type="submit" size="sm" :disabled="! $this->assignmentChanged">{{ __('Save assignment') }}</flux:button>
                         </div>
                     </form>
                 @else
-                    <flux:text class="mt-2"><x-staff.user-link :user="$report->assignee" :fallback="__('Unassigned')" /></flux:text>
+                    <flux:text class="mt-2"><x-staff.user-link :user="$report->assignee" :fallback="__('Unassigned')" />@if ($report->isAssignedTo(auth()->user())) {{ __('(me)') }}@endif</flux:text>
                 @endcan
             </flux:card>
 
@@ -568,18 +690,15 @@ new #[Title('Report')] class extends Component {
                 <flux:heading size="lg">{{ __('Priority') }}</flux:heading>
 
                 @can('changePriority', $report)
-                    <form wire:submit="updatePriority" class="mt-4 flex flex-col gap-3">
-                        <flux:select wire:model="priority">
+                    <div class="mt-4">
+                        <flux:select wire:model.live="priority" :aria-label="__('Priority')">
                             @foreach (App\Models\Report::PRIORITIES as $priorityOption)
                                 <flux:select.option wire:key="priority-{{ $priorityOption }}" :value="$priorityOption">
                                     {{ App\Models\Report::labelForPriority($priorityOption) }}
                                 </flux:select.option>
                             @endforeach
                         </flux:select>
-                        <div>
-                            <flux:button type="submit" size="sm">{{ __('Save priority') }}</flux:button>
-                        </div>
-                    </form>
+                    </div>
                 @else
                     <flux:text class="mt-2">{{ $report->priorityLabel() }}</flux:text>
                 @endcan
