@@ -6,6 +6,7 @@ use App\Casts\EncryptedWithReportKey;
 use App\Enums\ReportActivityTypeEnum;
 use App\Enums\ReportCategoryEnum;
 use App\Enums\ReportStatusEnum;
+use Carbon\CarbonInterface;
 use Database\Factories\ReportFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -177,7 +178,7 @@ class Report extends Model
      * When the case last reached each status, keyed by status value.
      * Submitted is the creation time; the rest come from the activity log.
      *
-     * @return array<string, Carbon>
+     * @return array<string, CarbonInterface>
      */
     public function statusTimeline(): array
     {
@@ -200,10 +201,10 @@ class Report extends Model
      * When the case moved into its current status. Uses the value added by
      * scopeWithStatusChangedAt() when present, so lists avoid extra queries.
      */
-    public function statusChangedAt(): Carbon
+    public function statusChangedAt(): CarbonInterface
     {
         if ($this->getAttribute('status_changed_at') !== null) {
-            return Carbon::parse($this->getAttribute('status_changed_at'));
+            return Date::parse($this->getAttribute('status_changed_at'));
         }
 
         return $this->statusTimeline()[$this->status->value] ?? $this->created_at;

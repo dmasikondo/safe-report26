@@ -50,6 +50,21 @@ enum ReportStatusEnum: string
         };
     }
 
+    /**
+     * A short note on what the stage means for case handlers, shown on the staff case page.
+     */
+    public function staffDescription(): string
+    {
+        return match ($this) {
+            self::SUBMITTED => 'Waiting to be opened by a case handler.',
+            self::RECEIVED => 'Opened by staff. Assign an investigator and begin assessing the report.',
+            self::UNDER_REVIEW => 'Assess the report and decide whether to investigate or close it.',
+            self::INVESTIGATING => 'Formal investigation under way. Record findings in the case log.',
+            self::RESOLVED => 'Concluded with a recorded outcome. Can be reopened if new information arrives.',
+            self::CLOSED => 'Closed without resolution. Can be reopened for review.',
+        };
+    }
+
     public function isActive(): bool
     {
         return ! in_array($this, [self::RESOLVED, self::CLOSED]);

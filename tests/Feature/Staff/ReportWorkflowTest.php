@@ -650,6 +650,53 @@ class ReportWorkflowTest extends TestCase
         $this->assertSame(ReportStatusEnum::UNDER_REVIEW, $caseUnderReview->fresh()->status);
     }
 
+    public function test_status_card_shows_the_current_status_and_when_it_was_reached(): void
+    {
+        $this->travelTo(now()->setDate(2026, 11, 30));
+
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        $report = Report::factory()->assignedTo($investigator)->withStatus(ReportStatusEnum::RECEIVED)->create([
+            'created_at' => now()->subDays(2),
+        ]);
+
+        $this->actingAs($investigator);
+
+        Livewire::test('pages::staff.reports.show', ['report' => $report])
+            ->assertSee('Since 28 Nov 2026 (2 days ago)')
+            ->assertSee(ReportStatusEnum::RECEIVED->staffDescription());
+    }
+
+    public function test_status_reason_is_labelled_optional_unless_the_case_can_be_resolved_or_closed(): void
+    {
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create(['supervisor_id' => $supervisor->id]);
+        $report = Report::factory()->assignedTo($investigator)->withStatus(ReportStatusEnum::RECEIVED)->create();
+
+        $this->actingAs($investigator);
+        Livewire::test('pages::staff.reports.show', ['report' => $report])
+            ->assertSee('Move to Under Review')
+            ->assertSee('Reason (optional, recorded in the case log)')
+            ->assertDontSee('Reason (required to resolve or close)');
+
+        $this->actingAs($supervisor);
+        Livewire::test('pages::staff.reports.show', ['report' => $report])
+            ->assertSee('Move to Closed')
+            ->assertSee('Close this case? The reporter will see it as closed.')
+            ->assertSee('Reason (required to resolve or close)');
+    }
+
+    public function test_a_finished_case_offers_to_reopen_it(): void
+    {
+        $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();
+        $report = Report::factory()->assignedTo($supervisor)->withStatus(ReportStatusEnum::RESOLVED)->create();
+
+        $this->actingAs($supervisor);
+
+        Livewire::test('pages::staff.reports.show', ['report' => $report])
+            ->assertSee('Reopen as Investigating')
+            ->assertDontSee('Move to Investigating');
+    }
+
     public function test_empty_note_is_rejected(): void
     {
         $supervisor = User::factory()->withRole(RoleEnum::SUPERVISOR)->create();

@@ -67,10 +67,8 @@ new #[Title('Report')] class extends Component {
 
         $this->authorize('changeStatus', [$this->report, $target]);
 
-        $finishesCase = in_array($target, [ReportStatusEnum::RESOLVED, ReportStatusEnum::CLOSED], true);
-
         $validated = $this->validate([
-            'statusReason' => [Rule::requiredIf($finishesCase), 'nullable', 'string', 'max:2000'],
+            'statusReason' => [Rule::requiredIf($this->finishesCase($target)), 'nullable', 'string', 'max:2000'],
         ], [
             'statusReason.required' => __('Explain the outcome before marking the case :status.', ['status' => strtolower($target->label())]),
         ]);
@@ -184,6 +182,24 @@ new #[Title('Report')] class extends Component {
             $this->report->status->allowedTransitions(),
             fn (ReportStatusEnum $target): bool => Auth::user()->can('changeStatus', [$this->report, $target]),
         ));
+    }
+
+    /**
+     * Whether any status the user may choose needs a reason, so the
+     * reason field is only labelled required when it can be.
+     */
+    #[Computed]
+    public function statusReasonRequired(): bool
+    {
+        return collect($this->availableTransitions)->contains(fn (ReportStatusEnum $target): bool => $this->finishesCase($target));
+    }
+
+    /**
+     * Resolving or closing a case finishes it and needs a recorded reason.
+     */
+    private function finishesCase(ReportStatusEnum $target): bool
+    {
+        return in_array($target, [ReportStatusEnum::RESOLVED, ReportStatusEnum::CLOSED], true);
     }
 
     /**
@@ -321,7 +337,7 @@ new #[Title('Report')] class extends Component {
         $this->report->refresh();
         $this->syncFormState();
 
-        unset($this->availableTransitions, $this->activities, $this->activitySummaries);
+        unset($this->availableTransitions, $this->statusReasonRequired, $this->activities, $this->activitySummaries);
     }
 
     private function syncFormState(): void
@@ -466,18 +482,38 @@ new #[Title('Report')] class extends Component {
             <flux:card>
                 <flux:heading size="lg">{{ __('Status') }}</flux:heading>
 
+                @php($statusChangedAt = $report->statusChangedAt())
+                <div class="mt-3 flex flex-col gap-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <flux:badge size="sm" :color="$report->status->color()">{{ $report->status->label() }}</flux:badge>
+                        <flux:text size="sm" title="{{ $statusChangedAt->format('j M Y, H:i') }}">
+                            {{ __('Since :date (:ago)', ['date' => $statusChangedAt->format('j M Y'), 'ago' => $statusChangedAt->diffForHumans()]) }}
+                        </flux:text>
+                    </div>
+                    <flux:text size="sm">{{ __($report->status->staffDescription()) }}</flux:text>
+                </div>
+
                 @if (count($this->availableTransitions) > 0)
                     <div class="mt-4 flex flex-col gap-3">
-                        <flux:textarea wire:model="statusReason" :label="__('Reason (required to resolve or close)')" rows="2" />
+                        <flux:textarea
+                            wire:model="statusReason"
+                            :label="$this->statusReasonRequired ? __('Reason (required to resolve or close)') : __('Reason (optional, recorded in the case log)')"
+                            rows="2"
+                        />
                         <div class="flex flex-wrap gap-2">
                             @foreach ($this->availableTransitions as $transition)
                                 <flux:button
                                     wire:key="transition-{{ $transition->value }}"
                                     wire:click="changeStatus('{{ $transition->value }}')"
+                                    :wire:confirm="$transition === App\Enums\ReportStatusEnum::CLOSED ? __('Close this case? The reporter will see it as closed.') : null"
                                     size="sm"
                                     :variant="$transition === App\Enums\ReportStatusEnum::CLOSED ? 'danger' : 'primary'"
                                 >
-                                    {{ __('Mark :status', ['status' => $transition->label()]) }}
+                                    @if ($report->status->isActive())
+                                        {{ __('Move to :status', ['status' => $transition->label()]) }}
+                                    @else
+                                        {{ __('Reopen as :status', ['status' => $transition->label()]) }}
+                                    @endif
                                 </flux:button>
                             @endforeach
                         </div>
