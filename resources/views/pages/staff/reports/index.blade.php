@@ -5,6 +5,7 @@ use App\Enums\ReportCategoryEnum;
 use App\Enums\ReportStatusEnum;
 use App\Models\Department;
 use App\Models\Report;
+use App\Support\Metrics\Period;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,6 +39,13 @@ new #[Title('Reports')] class extends Component {
     #[Url]
     public string $assignment = 'all';
 
+    /** Received between these dates (Y-m-d), e.g. from a metrics chart link. */
+    #[Url]
+    public string $from = '';
+
+    #[Url]
+    public string $to = '';
+
     public function mount(): void
     {
         $this->authorize('viewAny', Report::class);
@@ -45,7 +53,7 @@ new #[Title('Reports')] class extends Component {
 
     public function updated(string $property): void
     {
-        if (in_array($property, ['search', 'status', 'category', 'priority', 'department', 'assignment'], strict: true)) {
+        if (in_array($property, ['search', 'status', 'category', 'priority', 'department', 'assignment', 'from', 'to'], strict: true)) {
             $this->resetPage();
         }
     }
@@ -81,6 +89,8 @@ new #[Title('Reports')] class extends Component {
             'category' => $this->category,
             'department' => $this->department,
             'assignment' => $this->assignment === 'all' ? '' : $this->assignment,
+            'from' => $this->receivedBetween ? $this->from : '',
+            'to' => $this->receivedBetween ? $this->to : '',
         ]);
 
         return array_map(fn (CaseScopeEnum $scope): array => [
@@ -104,15 +114,31 @@ new #[Title('Reports')] class extends Component {
 
     public function clearFilters(): void
     {
-        $this->reset('search', 'status', 'category', 'priority', 'department', 'assignment');
+        $this->reset('search', 'status', 'category', 'priority', 'department', 'assignment', 'from', 'to');
         $this->resetPage();
+    }
+
+    public function clearReceivedBetween(): void
+    {
+        $this->reset('from', 'to');
+        $this->resetPage();
+    }
+
+    /**
+     * The "received between" range, when both dates are set and readable.
+     */
+    #[Computed]
+    public function receivedBetween(): ?Period
+    {
+        return Period::fromDates($this->from, $this->to);
     }
 
     #[Computed]
     public function hasFilters(): bool
     {
         return $this->search !== '' || $this->status !== '' || $this->category !== ''
-            || $this->priority !== '' || $this->department !== '' || $this->assignment !== 'all';
+            || $this->priority !== '' || $this->department !== '' || $this->assignment !== 'all'
+            || $this->receivedBetween !== null;
     }
 
     #[Computed]
@@ -157,7 +183,8 @@ new #[Title('Reports')] class extends Component {
 
     private function hasOtherFilters(): bool
     {
-        return $this->search !== '' || $this->category !== '' || $this->department !== '' || $this->assignment !== 'all';
+        return $this->search !== '' || $this->category !== '' || $this->department !== '' || $this->assignment !== 'all'
+            || $this->receivedBetween !== null;
     }
 
     /**
@@ -177,7 +204,8 @@ new #[Title('Reports')] class extends Component {
             ->when(ReportCategoryEnum::tryFrom($this->category), fn ($query, $category) => $query->forCategory($category))
             ->when(ctype_digit($this->department), fn ($query) => $query->where('department_id', (int) $this->department))
             ->when($user->isSupervisor() && $this->assignment === 'mine', fn ($query) => $query->where('assigned_to', $user->id))
-            ->when($user->isAdmin() && $this->assignment === 'unassigned', fn ($query) => $query->unassigned());
+            ->when($user->isAdmin() && $this->assignment === 'unassigned', fn ($query) => $query->unassigned())
+            ->when($this->receivedBetween, fn ($query, Period $range) => $query->whereBetween('reports.created_at', [$range->from, $range->to]));
     }
 
     /**
@@ -254,6 +282,15 @@ new #[Title('Reports')] class extends Component {
             @endif
         </div>
     </div>
+
+    @if ($this->receivedBetween)
+        <div class="-mt-3 flex flex-wrap items-center gap-2">
+            <flux:badge color="zinc" icon="calendar">
+                {{ __('Received :range', ['range' => $this->receivedBetween->label()]) }}
+                <flux:badge.close wire:click="clearReceivedBetween" :aria-label="__('Remove the date filter')" />
+            </flux:badge>
+        </div>
+    @endif
 
     <div class="-mt-3 flex min-h-8 flex-wrap items-center justify-between gap-2">
         <flux:text size="sm" wire:loading.remove wire:target="search,status,category,priority,department,assignment,showScope,clearFilters">

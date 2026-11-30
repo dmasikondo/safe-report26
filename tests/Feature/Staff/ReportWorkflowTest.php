@@ -842,6 +842,32 @@ class ReportWorkflowTest extends TestCase
             ->assertDontSee('Clear filters');
     }
 
+    public function test_the_list_can_show_only_cases_received_between_two_dates(): void
+    {
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
+        Report::factory()->create(['subject' => 'November case', 'created_at' => '2026-11-10 09:00']);
+        Report::factory()->create(['subject' => 'October case', 'created_at' => '2026-10-10 09:00']);
+
+        $this->actingAs($admin);
+
+        $page = Livewire::withQueryParams(['from' => '2026-11-01', 'to' => '2026-11-30'])
+            ->test('pages::staff.reports.index')
+            ->assertSee('November case')
+            ->assertDontSee('October case')
+            ->assertSee('Received 1 – 30 Nov 2026')
+            ->assertSee(e(route('staff.reports.index', ['from' => '2026-11-01', 'to' => '2026-11-30', 'status' => 'open'])), false);
+
+        $this->assertSame(1, collect($page->instance()->caseTiles)->firstWhere('key', 'all')['count']);
+
+        $page->call('clearReceivedBetween')
+            ->assertSee('October case')
+            ->assertDontSee('Received 1 – 30 Nov 2026');
+
+        Livewire::withQueryParams(['from' => 'not-a-date', 'to' => '2026-11-30'])
+            ->test('pages::staff.reports.index')
+            ->assertSee('October case');
+    }
+
     public function test_the_stale_filter_lists_only_open_cases_without_a_recent_status_change(): void
     {
         $old = now()->subDays((int) config('safereport.stale_case_days') + 1);

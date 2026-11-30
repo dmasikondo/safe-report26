@@ -174,11 +174,7 @@ new #[Title('Teams')] class extends Component {
     public function unassigned(): Collection
     {
         return User::query()
-            ->active()
-            ->withRole(RoleEnum::INVESTIGATOR)
-            ->where(fn ($query) => $query
-                ->whereNull('supervisor_id')
-                ->orWhereHas('supervisor', fn ($supervisor) => $supervisor->where('is_active', false)))
+            ->withoutActiveSupervisor()
             ->with(['department', 'supervisor'])
             ->orderBy('first_name')
             ->orderBy('last_name')

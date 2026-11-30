@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\CaseScopeEnum;
 use App\Models\Report;
 use App\Models\User;
+use App\Support\Metrics\MetricDirection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -18,11 +19,12 @@ use Illuminate\Support\Facades\DB;
  */
 class TeamCaseMetrics
 {
-    /** Metrics where a higher number is good. */
-    private const HIGHER_IS_BETTER = ['finished', 'finish_rate'];
-
-    /** Metrics where a lower number is good. */
-    private const LOWER_IS_BETTER = ['high', 'stale', 'open_per_investigator'];
+    /**
+     * The team a case belongs to: an investigator's supervisor, or the
+     * supervisor themselves for their own cases. Needs reports joined to
+     * their assignee as "assignees".
+     */
+    public const TEAM_OF = 'COALESCE(assignees.supervisor_id, assignees.id)';
 
     /**
      * Metrics per team, keyed by supervisor id.
@@ -104,21 +106,7 @@ class TeamCaseMetrics
      */
     public function standing(string $metric, int|float|null $value): string
     {
-        $average = $this->average($metric);
-
-        if ($value === null || $average === null || (float) $value === $average) {
-            return 'neutral';
-        }
-
-        if (in_array($metric, self::HIGHER_IS_BETTER, true)) {
-            return $value > $average ? 'better' : 'worse';
-        }
-
-        if (in_array($metric, self::LOWER_IS_BETTER, true)) {
-            return $value < $average ? 'better' : 'worse';
-        }
-
-        return 'neutral';
+        return MetricDirection::compare($metric, $value, $this->average($metric));
     }
 
     /**
@@ -134,11 +122,7 @@ class TeamCaseMetrics
      */
     public static function format(int|float|null $value): string
     {
-        if ($value === null) {
-            return '—';
-        }
-
-        return rtrim(rtrim(number_format((float) $value, 1), '0'), '.');
+        return MetricDirection::format($value);
     }
 
     /**
@@ -153,8 +137,7 @@ class TeamCaseMetrics
             return [];
         }
 
-        // Investigators belong to their supervisor's team; a supervisor's own cases count for their own team.
-        $teamOf = 'COALESCE(assignees.supervisor_id, assignees.id)';
+        $teamOf = self::TEAM_OF;
 
         return $scope->apply($this->teamCases($teamOf, $supervisorIds))
             ->selectRaw("{$teamOf} as team_id, COUNT(*) as aggregate")

@@ -172,3 +172,52 @@ select:focus[data-flux-control] {
 /* \[:where(&)\]:size-4 {
     @apply size-4;
 } */
+
+/*
+ * Chart tokens (resources/views/components/chart/*).
+ * Categorical slots use the validated reference palette in its fixed order;
+ * dark mode has its own steps, not an automatic flip. Text never takes a
+ * series colour: values and labels use the text tokens.
+ */
+.viz {
+    --viz-surface: #ffffff;
+    --viz-grid: #dbe4ea;
+    --viz-text: #142028;
+    --viz-text-muted: #4b5f6d;
+    --viz-track: #edf2f5;
+    --viz-series-1: #257de0;
+    --viz-series-2: #f47230;
+    --viz-series-3: #00b894;
+    --viz-series-4: #f2a600;
+    --viz-series-5: #ee7fac;
+    --viz-series-6: #008a17;
+    --viz-series-7: #6a4ce2;
+    --viz-series-8: #ec4647;
+}
+
+:where(.dark) .viz {
+    --viz-surface: #142028;
+    --viz-grid: #34454f;
+    --viz-text: #edf2f5;
+    --viz-text-muted: #8fa3b1;
+    --viz-track: #1f2d36;
+    --viz-series-1: #338ced;
+    --viz-series-2: #e76624;
+    --viz-series-3: #00a888;
+    --viz-series-4: #d28e05;
+    --viz-series-5: #e24d8b;
+    --viz-series-6: #0aac23;
+    --viz-series-7: #9887ef;
+    --viz-series-8: #eb6263;
+}
+
+/* Printing: show every chart's data table and keep cards whole. */
+@media print {
+    .viz details > :not(summary) {
+        display: block !important;
+    }
+
+    .viz details > summary {
+        display: none;
+    }
+}

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Report\ReportController;
+use App\Http\Controllers\Staff\MetricsExportController;
 use App\Http\Controllers\Staff\NotificationController;
 use App\Http\Controllers\Staff\ReportAttachmentController;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +28,12 @@ Route::middleware(['auth', 'verified', 'active'])->group(function () {
         Route::get('reports/{report}/attachments/{attachment}', [ReportAttachmentController::class, 'show'])
             ->scopeBindings()
             ->name('reports.attachments.show');
+
+        // Metrics — organisation for admins, team for supervisors, own cases for investigators
+        Route::livewire('metrics', 'pages::staff.metrics.index')->name('metrics');
+        Route::get('metrics/export/{section}', MetricsExportController::class)
+            ->whereIn('section', MetricsExportController::SECTIONS)
+            ->name('metrics.export');
 
         // Notifications — every staff member's own
         Route::livewire('notifications', 'pages::staff.notifications.index')->name('notifications.index');

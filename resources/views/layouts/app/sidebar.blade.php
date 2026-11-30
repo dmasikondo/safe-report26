@@ -4,7 +4,7 @@
         @include('partials.head')
     </head>
     <body class="min-h-screen bg-white dark:bg-zinc-800">
-        <flux:sidebar sticky collapsible="mobile" class="border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
+        <flux:sidebar sticky collapsible="mobile" class="border-e border-zinc-200 bg-zinc-50 print:hidden dark:border-zinc-700 dark:bg-zinc-900">
             <flux:sidebar.header>
                 <x-app-logo :sidebar="true" href="{{ route('dashboard') }}" wire:navigate />
                 <flux:sidebar.collapse class="lg:hidden" />
@@ -37,6 +37,14 @@
                             wire:navigate
                         >
                             {{ auth()->user()->isAdmin() ? __('All Reports') : (auth()->user()->isTeamSupervisor() ? __('Team Cases') : __('My Cases')) }}
+                        </flux:sidebar.item>
+                        <flux:sidebar.item
+                            icon="chart-bar"
+                            :href="route('staff.metrics')"
+                            :current="request()->routeIs('staff.metrics')"
+                            wire:navigate
+                        >
+                            {{ __('Metrics') }}
                         </flux:sidebar.item>
                     @endcan
 
@@ -81,7 +89,7 @@
         </flux:sidebar>
 
         <!-- Mobile User Menu -->
-        <flux:header class="lg:hidden">
+        <flux:header class="lg:hidden print:hidden">
             <flux:sidebar.toggle class="lg:hidden" icon="bars-2" inset="left" />
 
             <flux:spacer />

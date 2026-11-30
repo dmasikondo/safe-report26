@@ -293,6 +293,19 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * Active investigators with no supervisor, or whose supervisor was deactivated.
+     */
+    public function scopeWithoutActiveSupervisor($query)
+    {
+        return $query
+            ->active()
+            ->withRole(RoleEnum::INVESTIGATOR)
+            ->where(fn ($query) => $query
+                ->whereNull('supervisor_id')
+                ->orWhereHas('supervisor', fn ($supervisor) => $supervisor->where('is_active', false)));
+    }
+
+    /**
      * Active staff who can be handed a case: investigators and supervisors.
      */
     public function scopeAssignableToCases($query)
