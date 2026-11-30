@@ -40,7 +40,7 @@ class CaseStatusChangedNotification extends Notification implements ShouldQueue
             ->subject("Case {$this->report->reference} is now {$this->toLabel()}")
             ->greeting('Hello '.$notifiable->first_name.',')
             ->line($this->message())
-            ->action('Open the case', route('staff.reports.show', $this->report))
+            ->action('Open the case', route('staff.notifications.show', $this->id))
             ->line('Sign in to read the details. They are not included in this email to keep the report confidential.');
     }
 

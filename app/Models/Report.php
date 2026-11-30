@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -442,17 +444,61 @@ class Report extends Model
      */
     public function scopeWithStatusChangedAt(Builder $query): Builder
     {
-        $lastStatusChange = ReportActivity::query()
+        $lastStatusChange = self::lastStatusChangeQuery();
+
+        return $query
+            ->select('reports.*')
+            ->selectRaw('COALESCE(('.$lastStatusChange->toSql().'), reports.created_at) as status_changed_at', $lastStatusChange->getBindings());
+    }
+
+    /**
+     * Open cases whose status has not changed for the configured number of
+     * days: the same rule as isStale(), for use in queries.
+     */
+    public function scopeStale(Builder $query): Builder
+    {
+        $lastStatusChange = self::lastStatusChangeQuery();
+
+        return $query
+            ->open()
+            ->whereRaw(
+                'COALESCE(('.$lastStatusChange->toSql().'), reports.created_at) <= ?',
+                [...$lastStatusChange->getBindings(), now()->subDays((int) config('safereport.stale_case_days'))],
+            );
+    }
+
+    /**
+     * When each case last changed status, as a subquery correlated on reports.id.
+     *
+     * @return Builder<ReportActivity>
+     */
+    private static function lastStatusChangeQuery(): Builder
+    {
+        return ReportActivity::query()
             ->select('created_at')
             ->whereColumn('report_activities.report_id', 'reports.id')
             ->where('type', ReportActivityTypeEnum::STATUS_CHANGED->value)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(1);
+    }
 
-        return $query
-            ->select('reports.*')
-            ->selectRaw('COALESCE(('.$lastStatusChange->toSql().'), reports.created_at) as status_changed_at', $lastStatusChange->getBindings());
+    /**
+     * The cases a set of notifications refer to, keyed by uuid, limited to
+     * the ones the given staff member may still see.
+     *
+     * @param  iterable<DatabaseNotification>  $notifications
+     * @return Collection<string, Report>
+     */
+    public static function forNotifications(iterable $notifications, User $user): Collection
+    {
+        $uuids = collect($notifications)->pluck('data.report_uuid')->filter()->unique();
+
+        if ($uuids->isEmpty()) {
+            return collect();
+        }
+
+        return self::query()->visibleTo($user)->whereIn('uuid', $uuids)->get()->keyBy('uuid');
     }
 
     /**

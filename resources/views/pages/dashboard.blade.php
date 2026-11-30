@@ -35,6 +35,17 @@ new #[Title('Dashboard')] class extends Component {
             ->get();
     }
 
+    /**
+     * The cases the listed notifications refer to, for their status badges.
+     *
+     * @return \Illuminate\Support\Collection<string, Report>
+     */
+    #[Computed]
+    public function notificationReports(): \Illuminate\Support\Collection
+    {
+        return Report::forNotifications($this->notifications, Auth::user());
+    }
+
     public function markAllNotificationsRead(): void
     {
         Auth::user()->unreadNotifications->markAsRead();
@@ -43,28 +54,10 @@ new #[Title('Dashboard')] class extends Component {
     }
 
     /**
-     * The case link is built from the stored report_uuid rather than a stored URL,
-     * so notifications sent before a change to the case URLs still open the case.
-     * A numeric report_id is still understood for notifications saved before
-     * uuids were introduced.
-     */
-    public function openNotification(string $notificationId): void
-    {
-        $notification = Auth::user()->notifications()->findOrFail($notificationId);
-        $notification->markAsRead();
-
-        $report = match (true) {
-            isset($notification->data['report_uuid']) => Report::firstWhere('uuid', $notification->data['report_uuid']),
-            isset($notification->data['report_id']) => Report::find($notification->data['report_id']),
-            default => null,
-        };
-
-        $this->redirect($report ? route('staff.reports.show', $report) : route('dashboard'), navigate: true);
-    }
-    /**
-     * Headline numbers for the signed-in staff member's caseload.
+     * Headline numbers for the signed-in staff member's caseload. Each links to
+     * the reports list filtered to the same cases.
      *
-     * @return array<int, array{label: string, value: int, icon: string}>
+     * @return array<int, array{label: string, value: int, icon: string, url: string}>
      */
     #[Computed]
     public function stats(): array
@@ -76,27 +69,38 @@ new #[Title('Dashboard')] class extends Component {
         }
 
         $visible = fn () => Report::query()->visibleTo($user);
+        $list = fn (array $filters = []): string => route('staff.reports.index', $filters);
+
+        $highPriority = ['label' => __('High priority'), 'value' => $visible()->open()->highPriority()->count(), 'icon' => 'flag', 'url' => $list(['priority' => 3])];
+        $stale = [
+            'label' => __('No update in :days days', ['days' => (int) config('safereport.stale_case_days')]),
+            'value' => $visible()->stale()->count(),
+            'icon' => 'clock',
+            'url' => $list(['status' => 'stale']),
+        ];
 
         if ($user->isAdmin()) {
             return [
-                ['label' => __('Open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open'],
-                ['label' => __('Unassigned'), 'value' => $visible()->open()->unassigned()->count(), 'icon' => 'inbox'],
-                ['label' => __('High priority'), 'value' => $visible()->open()->highPriority()->count(), 'icon' => 'flag'],
+                ['label' => __('Open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open', 'url' => $list()],
+                ['label' => __('Unassigned'), 'value' => $visible()->open()->unassigned()->count(), 'icon' => 'inbox', 'url' => $list(['assignment' => 'unassigned'])],
+                $highPriority,
+                $stale,
             ];
         }
 
         if ($user->isTeamSupervisor()) {
             return [
-                ['label' => __('Team open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open'],
-                ['label' => __('Assigned to me'), 'value' => $visible()->open()->where('assigned_to', $user->id)->count(), 'icon' => 'user'],
-                ['label' => __('High priority'), 'value' => $visible()->open()->highPriority()->count(), 'icon' => 'flag'],
+                ['label' => __('Team open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open', 'url' => $list()],
+                ['label' => __('Assigned to me'), 'value' => $visible()->open()->where('assigned_to', $user->id)->count(), 'icon' => 'user', 'url' => $list(['assignment' => 'mine'])],
+                $highPriority,
+                $stale,
             ];
         }
 
         return [
-            ['label' => __('My open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open'],
-            ['label' => __('High priority'), 'value' => $visible()->open()->highPriority()->count(), 'icon' => 'flag'],
-            ['label' => __('Finished'), 'value' => $visible()->closed()->count(), 'icon' => 'check-circle'],
+            ['label' => __('My open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open', 'url' => $list()],
+            $highPriority,
+            ['label' => __('Finished'), 'value' => $visible()->closed()->count(), 'icon' => 'check-circle', 'url' => $list(['status' => 'finished'])],
         ];
     }
 
@@ -122,7 +126,7 @@ new #[Title('Dashboard')] class extends Component {
     }
 }; ?>
 
-<div class="flex h-full w-full flex-1 flex-col gap-6">
+<div class="flex h-full w-full flex-1 flex-col gap-6" wire:poll.60s.visible>
     <div>
         <flux:heading size="xl" level="1">{{ __('Welcome, :name', ['name' => auth()->user()->first_name]) }}</flux:heading>
         <flux:text class="mt-1">{{ auth()->user()->roleLabels() ?: __('No role assigned') }}</flux:text>
@@ -144,26 +148,20 @@ new #[Title('Dashboard')] class extends Component {
         <flux:card>
             <div class="mb-2 flex items-center justify-between">
                 <flux:heading size="lg">{{ __('Notifications') }}</flux:heading>
-                @if ($this->notifications->whereNull('read_at')->isNotEmpty())
-                    <flux:button size="sm" variant="ghost" wire:click="markAllNotificationsRead">{{ __('Mark all as read') }}</flux:button>
-                @endif
+                <div class="flex items-center gap-1">
+                    @if ($this->notifications->whereNull('read_at')->isNotEmpty())
+                        <flux:button size="sm" variant="ghost" wire:click="markAllNotificationsRead">{{ __('Mark all as read') }}</flux:button>
+                    @endif
+                    <flux:button size="sm" variant="ghost" :href="route('staff.notifications.index')" wire:navigate>{{ __('View all') }}</flux:button>
+                </div>
             </div>
 
             @foreach ($this->notifications as $notification)
-                <button
-                    type="button"
+                <x-staff.notification-row
                     wire:key="notification-{{ $notification->id }}"
-                    wire:click="openNotification('{{ $notification->id }}')"
-                    class="flex w-full items-start gap-3 border-t border-zinc-100 py-3 text-start first:border-t-0 dark:border-zinc-700"
-                >
-                    <span @class(['mt-1.5 size-2 shrink-0 rounded-full', 'bg-brand-600' => $notification->read_at === null, 'bg-transparent' => $notification->read_at !== null])></span>
-                    <span class="min-w-0 flex-1">
-                        <span @class(['block text-sm', 'font-medium text-zinc-900 dark:text-zinc-100' => $notification->read_at === null, 'text-zinc-500 dark:text-zinc-400' => $notification->read_at !== null])>
-                            {{ $notification->data['message'] ?? '' }}
-                        </span>
-                        <span class="text-xs text-zinc-500">{{ $notification->created_at->diffForHumans() }}</span>
-                    </span>
-                </button>
+                    :notification="$notification"
+                    :report="$this->notificationReports[$notification->data['report_uuid'] ?? ''] ?? null"
+                />
             @endforeach
         </flux:card>
     @endif
@@ -175,15 +173,23 @@ new #[Title('Dashboard')] class extends Component {
             </flux:callout.text>
         </flux:callout>
     @else
-        <div class="grid gap-5 sm:grid-cols-3">
+        <div @class(['grid gap-5 sm:grid-cols-2', 'lg:grid-cols-4' => count($this->stats) === 4, 'lg:grid-cols-3' => count($this->stats) === 3])>
             @foreach ($this->stats as $stat)
-                <flux:card wire:key="stat-{{ $loop->index }}" class="flex items-center gap-4">
-                    <flux:icon :name="$stat['icon']" class="size-8 text-zinc-400" />
-                    <div>
-                        <flux:text>{{ $stat['label'] }}</flux:text>
-                        <flux:heading size="xl">{{ $stat['value'] }}</flux:heading>
-                    </div>
-                </flux:card>
+                <a
+                    wire:key="stat-{{ $loop->index }}"
+                    href="{{ $stat['url'] }}"
+                    wire:navigate
+                    class="group rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+                >
+                    <flux:card class="flex h-full items-center gap-4 transition group-hover:border-zinc-300 group-hover:shadow-sm dark:group-hover:border-zinc-500">
+                        <flux:icon :name="$stat['icon']" class="size-8 shrink-0 text-zinc-400" />
+                        <div class="min-w-0 flex-1">
+                            <flux:text>{{ $stat['label'] }}</flux:text>
+                            <flux:heading size="xl">{{ $stat['value'] }}</flux:heading>
+                        </div>
+                        <flux:icon.chevron-right variant="mini" class="shrink-0 text-zinc-300 transition group-hover:translate-x-0.5 group-hover:text-zinc-500" />
+                    </flux:card>
+                </a>
             @endforeach
         </div>
 

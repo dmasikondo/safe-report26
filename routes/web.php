@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Report\ReportController;
+use App\Http\Controllers\Staff\NotificationController;
 use App\Http\Controllers\Staff\ReportAttachmentController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,6 +27,10 @@ Route::middleware(['auth', 'verified', 'active'])->group(function () {
         Route::get('reports/{report}/attachments/{attachment}', [ReportAttachmentController::class, 'show'])
             ->scopeBindings()
             ->name('reports.attachments.show');
+
+        // Notifications — every staff member's own
+        Route::livewire('notifications', 'pages::staff.notifications.index')->name('notifications.index');
+        Route::get('notifications/{notification}', [NotificationController::class, 'show'])->name('notifications.show');
 
         // Staff account management — superadmins and admins
         Route::livewire('users', 'pages::staff.users.index')->name('users.index');

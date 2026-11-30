@@ -778,6 +778,25 @@ class ReportWorkflowTest extends TestCase
             ->assertDontSee('Move to Investigating');
     }
 
+    public function test_the_stale_filter_lists_only_open_cases_without_a_recent_status_change(): void
+    {
+        $old = now()->subDays((int) config('safereport.stale_case_days') + 1);
+        $stale = Report::factory()->withStatus(ReportStatusEnum::UNDER_REVIEW)->create(['subject' => 'Untouched stale case', 'created_at' => $old]);
+        $movedRecently = Report::factory()->withStatus(ReportStatusEnum::UNDER_REVIEW)->create(['subject' => 'Recently moved case', 'created_at' => $old]);
+        Report::factory()->withStatus(ReportStatusEnum::CLOSED)->create(['subject' => 'Old finished case', 'created_at' => $old]);
+
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
+        $movedRecently->transitionTo(ReportStatusEnum::INVESTIGATING, $admin);
+
+        $this->actingAs($admin);
+
+        Livewire::withQueryParams(['status' => 'stale'])
+            ->test('pages::staff.reports.index')
+            ->assertSee($stale->subject)
+            ->assertDontSee('Recently moved case')
+            ->assertDontSee('Old finished case');
+    }
+
     // ── Keeping open pages up to date ─────────────────────────────────────
 
     public function test_a_status_change_from_an_out_of_date_page_is_stopped_and_the_page_reloaded(): void

@@ -46,7 +46,7 @@ class SensitiveReportReceivedNotification extends Notification implements Should
             ->greeting('Hello '.$notifiable->first_name.',')
             ->line($this->message())
             ->line('Priority: '.Report::labelForPriority($this->report->priority))
-            ->action('Open the case', route('staff.reports.show', $this->report))
+            ->action('Open the case', route('staff.notifications.show', $this->id))
             ->line('Sign in to read the details. They are not included in this email to keep the report confidential.');
     }
 

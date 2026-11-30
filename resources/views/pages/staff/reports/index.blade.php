@@ -62,6 +62,7 @@ new #[Title('Reports')] class extends Component {
                 ->orWhere('tracking_token', strtoupper($search))))
             ->when($this->status === 'open', fn ($query) => $query->open())
             ->when($this->status === 'finished', fn ($query) => $query->closed())
+            ->when($this->status === 'stale', fn ($query) => $query->stale())
             ->when(ReportStatusEnum::tryFrom($this->status), fn ($query, $status) => $query->where('status', $status->value))
             ->when(ReportCategoryEnum::tryFrom($this->category), fn ($query, $category) => $query->forCategory($category))
             ->when(ctype_digit($this->department), fn ($query) => $query->where('department_id', (int) $this->department))
@@ -105,6 +106,7 @@ new #[Title('Reports')] class extends Component {
         <flux:select wire:model.live="status">
             <flux:select.option value="open">{{ __('Open cases') }}</flux:select.option>
             <flux:select.option value="finished">{{ __('Resolved or closed') }}</flux:select.option>
+            <flux:select.option value="stale">{{ __('Stale (no update in :days days)', ['days' => (int) config('safereport.stale_case_days')]) }}</flux:select.option>
             <flux:select.option value="">{{ __('Any status') }}</flux:select.option>
             @foreach (App\Enums\ReportStatusEnum::cases() as $statusOption)
                 <flux:select.option wire:key="status-{{ $statusOption->value }}" :value="$statusOption->value">{{ $statusOption->label() }}</flux:select.option>

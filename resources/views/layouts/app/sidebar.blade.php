@@ -12,8 +12,17 @@
 
             <flux:sidebar.nav>
                 <flux:sidebar.group :heading="__('Platform')" class="grid">
-                    <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" :badge="auth()->user()->unreadNotifications()->count() ?: null" wire:navigate>
+                    <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
                         {{ __('Dashboard') }}
+                    </flux:sidebar.item>
+                    <flux:sidebar.item
+                        icon="bell"
+                        :href="route('staff.notifications.index')"
+                        :current="request()->routeIs('staff.notifications.*')"
+                        :badge="auth()->user()->unreadNotifications()->count() ?: null"
+                        wire:navigate
+                    >
+                        {{ __('Notifications') }}
                     </flux:sidebar.item>
                 </flux:sidebar.group>
 

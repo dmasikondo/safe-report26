@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ReportStatusEnum;
 use App\Enums\RoleEnum;
 use App\Models\Report;
 use App\Models\Setting;
@@ -133,7 +134,9 @@ class DashboardTest extends TestCase
         $this->actingAs($investigator);
 
         Livewire::test('pages::dashboard')
-            ->call('openNotification', $notification->id)
+            ->assertSee(route('staff.notifications.show', $notification->id), false);
+
+        $this->get(route('staff.notifications.show', $notification->id))
             ->assertRedirect(route('staff.reports.show', $report));
 
         $this->assertNotNull($notification->fresh()->read_at);
@@ -156,8 +159,7 @@ class DashboardTest extends TestCase
 
         $this->actingAs($investigator);
 
-        Livewire::test('pages::dashboard')
-            ->call('openNotification', $investigator->notifications()->first()->id)
+        $this->get(route('staff.notifications.show', $investigator->notifications()->first()->id))
             ->assertRedirect(route('staff.reports.show', $report));
     }
 
@@ -194,8 +196,74 @@ class DashboardTest extends TestCase
 
         $this->actingAs($investigator);
 
-        Livewire::test('pages::dashboard')
-            ->call('openNotification', $investigator->notifications()->first()->id)
+        $this->get(route('staff.notifications.show', $investigator->notifications()->first()->id))
             ->assertRedirect(route('dashboard'));
+    }
+
+    public function test_another_users_notification_cannot_be_opened_or_marked_read(): void
+    {
+        $this->seed(RoleSeeder::class);
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        $colleague = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        $report = Report::factory()->assignedTo($investigator)->create();
+        $investigator->notify(new CaseAssignedNotification($report, $investigator));
+        $notification = $investigator->notifications()->first();
+
+        $this->actingAs($colleague)
+            ->get(route('staff.notifications.show', $notification->id))
+            ->assertRedirect(route('dashboard'));
+
+        $this->assertNull($notification->fresh()->read_at);
+    }
+
+    public function test_notification_emails_link_through_the_mark_read_route(): void
+    {
+        $this->seed(RoleSeeder::class);
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        $report = Report::factory()->assignedTo($investigator)->create();
+        $notification = new CaseAssignedNotification($report, $investigator);
+        $notification->id = (string) Str::uuid();
+
+        $this->assertSame(
+            route('staff.notifications.show', $notification->id),
+            $notification->toMail($investigator)->actionUrl,
+        );
+    }
+
+    public function test_count_cards_link_to_the_matching_report_lists(): void
+    {
+        $this->seed(RoleSeeder::class);
+
+        $this->actingAs(User::factory()->withRole(RoleEnum::ADMIN)->create());
+        Livewire::test('pages::dashboard')
+            ->assertSee(route('staff.reports.index'), false)
+            ->assertSee(route('staff.reports.index', ['assignment' => 'unassigned']), false)
+            ->assertSee(route('staff.reports.index', ['priority' => 3]), false)
+            ->assertSee(route('staff.reports.index', ['status' => 'stale']), false);
+
+        $this->actingAs(User::factory()->withRole(RoleEnum::SUPERVISOR)->create());
+        Livewire::test('pages::dashboard')
+            ->assertSee(route('staff.reports.index', ['assignment' => 'mine']), false);
+
+        $this->actingAs(User::factory()->withRole(RoleEnum::INVESTIGATOR)->create());
+        Livewire::test('pages::dashboard')
+            ->assertSee(route('staff.reports.index', ['status' => 'finished']), false)
+            ->assertDontSee(route('staff.reports.index', ['status' => 'stale']), false);
+    }
+
+    public function test_stale_card_counts_open_cases_without_a_recent_status_change(): void
+    {
+        $this->seed(RoleSeeder::class);
+        $old = now()->subDays((int) config('safereport.stale_case_days') + 1);
+        Report::factory()->create(['created_at' => $old]);
+        Report::factory()->create();
+        Report::factory()->withStatus(ReportStatusEnum::CLOSED)->create(['created_at' => $old]);
+
+        $this->actingAs(User::factory()->withRole(RoleEnum::ADMIN)->create());
+
+        $stale = collect(Livewire::test('pages::dashboard')->instance()->stats)
+            ->firstWhere('url', route('staff.reports.index', ['status' => 'stale']));
+
+        $this->assertSame(1, $stale['value']);
     }
 }
