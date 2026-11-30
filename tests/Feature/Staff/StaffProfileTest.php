@@ -109,7 +109,7 @@ class StaffProfileTest extends TestCase
             ->assertSee(route('staff.users.show', $supervisor));
     }
 
-    public function test_assigned_cases_show_open_cases_by_default_without_report_content(): void
+    public function test_assigned_cases_show_every_case_by_default_without_report_content(): void
     {
         $this->actingAs(User::factory()->withRole(RoleEnum::ADMIN)->create());
         $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
@@ -120,23 +120,23 @@ class StaffProfileTest extends TestCase
         $component = Livewire::test('pages::staff.users.show', ['user' => $investigator])
             ->assertSee($openCase->reference)
             ->assertSee(route('staff.reports.show', $openCase))
-            ->assertDontSee($closedCase->reference)
+            ->assertSee($closedCase->reference)
             ->assertDontSee($someoneElsesCase->reference)
             ->assertDontSee($openCase->subject)
             ->assertDontSee($openCase->tracking_token);
 
         $this->assertSame(
-            ['open' => 1, 'high' => 1, 'stale' => 0, 'closed' => 1, 'all' => 2],
-            array_map(fn (array $filter): int => $filter['count'], $component->instance()->caseFilters),
+            ['open' => 1, 'high' => 1, 'stale' => 0, 'finished' => 1, 'all' => 2],
+            $component->instance()->caseCounts,
         );
 
-        $component->set('cases', 'closed')
+        $component->set('cases', 'finished')
             ->assertSee($closedCase->reference)
             ->assertDontSee($openCase->reference);
 
-        $component->set('cases', 'all')
-            ->assertSee($closedCase->reference)
-            ->assertSee($openCase->reference);
+        $component->set('cases', 'open')
+            ->assertSee($openCase->reference)
+            ->assertDontSee($closedCase->reference);
     }
 
     public function test_case_count_tiles_are_links_that_filter_the_list(): void
@@ -153,7 +153,7 @@ class StaffProfileTest extends TestCase
         Livewire::test('pages::staff.users.show', ['user' => $investigator])
             ->assertSee(route('staff.users.show', [$investigator, 'cases' => 'high']), false)
             ->assertSee(route('staff.users.show', [$investigator, 'cases' => 'stale']), false)
-            ->assertSee(route('staff.users.show', [$investigator, 'cases' => 'closed']), false)
+            ->assertSee(route('staff.users.show', [$investigator, 'cases' => 'finished']), false)
             ->set('cases', 'high')
             ->assertSee($urgent->reference)
             ->assertDontSee($routine->reference)
@@ -167,18 +167,23 @@ class StaffProfileTest extends TestCase
             ->assertDontSee($routine->reference);
     }
 
-    public function test_an_unknown_case_filter_falls_back_to_open_cases(): void
+    public function test_an_unknown_case_filter_falls_back_to_all_cases(): void
     {
         $this->actingAs(User::factory()->withRole(RoleEnum::ADMIN)->create());
         $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
 
         Livewire::test('pages::staff.users.show', ['user' => $investigator])
             ->set('cases', 'bogus')
-            ->assertSet('cases', 'open');
+            ->assertSet('cases', 'all');
 
         Livewire::withQueryParams(['cases' => 'bogus'])
             ->test('pages::staff.users.show', ['user' => $investigator])
-            ->assertSet('cases', 'open');
+            ->assertSet('cases', 'all');
+
+        // Links shared before the filter was renamed still show resolved or closed cases.
+        Livewire::withQueryParams(['cases' => 'closed'])
+            ->test('pages::staff.users.show', ['user' => $investigator])
+            ->assertSet('cases', 'finished');
     }
 
     public function test_supervisor_team_list_links_open_and_stale_counts_to_each_profile(): void

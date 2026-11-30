@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CaseScopeEnum;
 use App\Models\Report;
 use App\Models\Setting;
 use Illuminate\Database\Eloquent\Collection;
@@ -71,9 +72,9 @@ new #[Title('Dashboard')] class extends Component {
         $visible = fn () => Report::query()->visibleTo($user);
         $list = fn (array $filters = []): string => route('staff.reports.index', $filters);
 
-        $highPriority = ['label' => __('High priority'), 'value' => $visible()->open()->highPriority()->count(), 'icon' => 'flag', 'url' => $list(['priority' => 3])];
+        $highPriority = ['label' => __('High priority'), 'value' => $visible()->open()->highPriority()->count(), 'icon' => 'flag', 'url' => $list(['status' => 'open', 'priority' => 3])];
         $stale = [
-            'label' => __('No update in :days days', ['days' => (int) config('safereport.stale_case_days')]),
+            'label' => CaseScopeEnum::STALE->label(),
             'value' => $visible()->stale()->count(),
             'icon' => 'clock',
             'url' => $list(['status' => 'stale']),
@@ -81,8 +82,8 @@ new #[Title('Dashboard')] class extends Component {
 
         if ($user->isAdmin()) {
             return [
-                ['label' => __('Open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open', 'url' => $list()],
-                ['label' => __('Unassigned'), 'value' => $visible()->open()->unassigned()->count(), 'icon' => 'inbox', 'url' => $list(['assignment' => 'unassigned'])],
+                ['label' => __('Open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open', 'url' => $list(['status' => 'open'])],
+                ['label' => __('Unassigned'), 'value' => $visible()->open()->unassigned()->count(), 'icon' => 'inbox', 'url' => $list(['status' => 'open', 'assignment' => 'unassigned'])],
                 $highPriority,
                 $stale,
             ];
@@ -90,15 +91,15 @@ new #[Title('Dashboard')] class extends Component {
 
         if ($user->isTeamSupervisor()) {
             return [
-                ['label' => __('Team open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open', 'url' => $list()],
-                ['label' => __('Assigned to me'), 'value' => $visible()->open()->where('assigned_to', $user->id)->count(), 'icon' => 'user', 'url' => $list(['assignment' => 'mine'])],
+                ['label' => __('Team open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open', 'url' => $list(['status' => 'open'])],
+                ['label' => __('Assigned to me'), 'value' => $visible()->open()->where('assigned_to', $user->id)->count(), 'icon' => 'user', 'url' => $list(['status' => 'open', 'assignment' => 'mine'])],
                 $highPriority,
                 $stale,
             ];
         }
 
         return [
-            ['label' => __('My open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open', 'url' => $list()],
+            ['label' => __('My open cases'), 'value' => $visible()->open()->count(), 'icon' => 'folder-open', 'url' => $list(['status' => 'open'])],
             $highPriority,
             ['label' => __('Finished'), 'value' => $visible()->closed()->count(), 'icon' => 'check-circle', 'url' => $list(['status' => 'finished'])],
         ];
@@ -196,7 +197,7 @@ new #[Title('Dashboard')] class extends Component {
         <flux:card>
             <div class="mb-4 flex items-center justify-between">
                 <flux:heading size="lg">{{ __('Recent open cases') }}</flux:heading>
-                <flux:button size="sm" variant="ghost" :href="route('staff.reports.index')" wire:navigate>
+                <flux:button size="sm" variant="ghost" :href="route('staff.reports.index', ['status' => 'open'])" wire:navigate>
                     {{ __('View all') }}
                 </flux:button>
             </div>

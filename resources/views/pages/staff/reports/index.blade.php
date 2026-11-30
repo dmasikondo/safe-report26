@@ -1,11 +1,13 @@
 <?php
 
+use App\Enums\CaseScopeEnum;
 use App\Enums\ReportCategoryEnum;
 use App\Enums\ReportStatusEnum;
 use App\Models\Department;
 use App\Models\Report;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -19,8 +21,9 @@ new #[Title('Reports')] class extends Component {
     #[Url]
     public string $search = '';
 
+    /** Empty (any status), open, finished, stale, or a ReportStatusEnum value. */
     #[Url]
-    public string $status = 'open';
+    public string $status = '';
 
     #[Url]
     public string $category = '';
@@ -50,28 +53,131 @@ new #[Title('Reports')] class extends Component {
     #[Computed]
     public function reports(): LengthAwarePaginator
     {
+        return $this->narrowedQuery()
+            ->withStatusChangedAt()
+            ->with(['assignee', 'department'])
+            ->when($this->status === 'open', fn ($query) => $query->open())
+            ->when($this->status === 'finished', fn ($query) => $query->closed())
+            ->when($this->status === 'stale', fn ($query) => $query->stale())
+            ->when(ReportStatusEnum::tryFrom($this->status), fn ($query, $status) => $query->where('status', $status->value))
+            ->when(in_array((int) $this->priority, Report::PRIORITIES, strict: true), fn ($query) => $query->where('priority', (int) $this->priority))
+            ->orderByDesc('priority')
+            ->latest()
+            ->paginate(15);
+    }
+
+    /**
+     * Count tiles for the headline views. Counts follow the search, category,
+     * department and assignment filters, so they always match the list a
+     * tile opens.
+     *
+     * @return array<int, array{key: string, label: string, count: int, href: string, action: string, selected: bool, alertColor: ?string}>
+     */
+    #[Computed]
+    public function caseTiles(): array
+    {
+        $otherFilters = array_filter([
+            'search' => $this->search,
+            'category' => $this->category,
+            'department' => $this->department,
+            'assignment' => $this->assignment === 'all' ? '' : $this->assignment,
+        ]);
+
+        return array_map(fn (CaseScopeEnum $scope): array => [
+            'key' => $scope->value,
+            'label' => $scope->label(),
+            'count' => $scope->apply($this->narrowedQuery())->count(),
+            'href' => route('staff.reports.index', [...$otherFilters, ...array_filter($this->filtersFor($scope))]),
+            'action' => "showScope('{$scope->value}')",
+            'selected' => $this->selectedScope() === $scope,
+            'alertColor' => $scope->alertColor(),
+        ], CaseScopeEnum::cases());
+    }
+
+    public function showScope(string $scope): void
+    {
+        $selected = CaseScopeEnum::tryFrom($scope) ?? CaseScopeEnum::ALL;
+
+        ['status' => $this->status, 'priority' => $this->priority] = $this->filtersFor($selected);
+        $this->resetPage();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->reset('search', 'status', 'category', 'priority', 'department', 'assignment');
+        $this->resetPage();
+    }
+
+    #[Computed]
+    public function hasFilters(): bool
+    {
+        return $this->search !== '' || $this->status !== '' || $this->category !== ''
+            || $this->priority !== '' || $this->department !== '' || $this->assignment !== 'all';
+    }
+
+    #[Computed]
+    public function emptyMessage(): string
+    {
+        $scope = $this->selectedScope();
+
+        return $scope !== null && ! $this->hasOtherFilters()
+            ? $scope->emptyMessage()
+            : __('No reports match these filters.');
+    }
+
+    /**
+     * The status and priority filters that make up each headline view.
+     *
+     * @return array{status: string, priority: string}
+     */
+    private function filtersFor(CaseScopeEnum $scope): array
+    {
+        return match ($scope) {
+            CaseScopeEnum::OPEN => ['status' => 'open', 'priority' => ''],
+            CaseScopeEnum::HIGH_PRIORITY => ['status' => 'open', 'priority' => '3'],
+            CaseScopeEnum::STALE => ['status' => 'stale', 'priority' => ''],
+            CaseScopeEnum::FINISHED => ['status' => 'finished', 'priority' => ''],
+            CaseScopeEnum::ALL => ['status' => '', 'priority' => ''],
+        };
+    }
+
+    /**
+     * The headline view the current status and priority filters match, if any.
+     */
+    private function selectedScope(): ?CaseScopeEnum
+    {
+        foreach (CaseScopeEnum::cases() as $scope) {
+            if ($this->filtersFor($scope) === ['status' => $this->status, 'priority' => $this->priority]) {
+                return $scope;
+            }
+        }
+
+        return null;
+    }
+
+    private function hasOtherFilters(): bool
+    {
+        return $this->search !== '' || $this->category !== '' || $this->department !== '' || $this->assignment !== 'all';
+    }
+
+    /**
+     * Visible cases narrowed by every filter except status and priority,
+     * which the headline views set.
+     */
+    private function narrowedQuery(): Builder
+    {
         $user = Auth::user();
         $search = trim($this->search);
 
         return Report::query()
             ->visibleTo($user)
-            ->withStatusChangedAt()
-            ->with(['assignee', 'department'])
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('reference', strtoupper($search))
                 ->orWhere('tracking_token', strtoupper($search))))
-            ->when($this->status === 'open', fn ($query) => $query->open())
-            ->when($this->status === 'finished', fn ($query) => $query->closed())
-            ->when($this->status === 'stale', fn ($query) => $query->stale())
-            ->when(ReportStatusEnum::tryFrom($this->status), fn ($query, $status) => $query->where('status', $status->value))
             ->when(ReportCategoryEnum::tryFrom($this->category), fn ($query, $category) => $query->forCategory($category))
             ->when(ctype_digit($this->department), fn ($query) => $query->where('department_id', (int) $this->department))
-            ->when(in_array((int) $this->priority, Report::PRIORITIES, strict: true), fn ($query) => $query->where('priority', (int) $this->priority))
             ->when($user->isSupervisor() && $this->assignment === 'mine', fn ($query) => $query->where('assigned_to', $user->id))
-            ->when($user->isAdmin() && $this->assignment === 'unassigned', fn ($query) => $query->unassigned())
-            ->orderByDesc('priority')
-            ->latest()
-            ->paginate(15);
+            ->when($user->isAdmin() && $this->assignment === 'unassigned', fn ($query) => $query->unassigned());
     }
 
     /**
@@ -100,14 +206,16 @@ new #[Title('Reports')] class extends Component {
         </flux:text>
     </div>
 
+    <x-staff.case-filter-tiles :tiles="$this->caseTiles" :label="__('Case views')" />
+
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <flux:input wire:model.live.debounce.400ms="search" icon="magnifying-glass" :placeholder="__('Case reference or tracking token')" />
 
         <flux:select wire:model.live="status">
+            <flux:select.option value="">{{ __('Any status') }}</flux:select.option>
             <flux:select.option value="open">{{ __('Open cases') }}</flux:select.option>
             <flux:select.option value="finished">{{ __('Resolved or closed') }}</flux:select.option>
             <flux:select.option value="stale">{{ __('Stale (no update in :days days)', ['days' => (int) config('safereport.stale_case_days')]) }}</flux:select.option>
-            <flux:select.option value="">{{ __('Any status') }}</flux:select.option>
             @foreach (App\Enums\ReportStatusEnum::cases() as $statusOption)
                 <flux:select.option wire:key="status-{{ $statusOption->value }}" :value="$statusOption->value">{{ $statusOption->label() }}</flux:select.option>
             @endforeach
@@ -147,11 +255,23 @@ new #[Title('Reports')] class extends Component {
         </div>
     </div>
 
+    <div class="-mt-3 flex min-h-8 flex-wrap items-center justify-between gap-2">
+        <flux:text size="sm" wire:loading.remove wire:target="search,status,category,priority,department,assignment,showScope,clearFilters">
+            {{ trans_choice(':count case|:count cases', $this->reports->total(), ['count' => $this->reports->total()]) }}
+        </flux:text>
+        <flux:text size="sm" wire:loading wire:target="search,status,category,priority,department,assignment,showScope,clearFilters">
+            {{ __('Updating…') }}
+        </flux:text>
+        @if ($this->hasFilters)
+            <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="clearFilters">{{ __('Clear filters') }}</flux:button>
+        @endif
+    </div>
+
     <div class="flex flex-col gap-5 lg:hidden">
         @forelse ($this->reports as $report)
             <x-staff.report-card :report="$report" wire:key="report-card-{{ $report->id }}" />
         @empty
-            <flux:text class="py-8 text-center">{{ __('No reports match these filters.') }}</flux:text>
+            <flux:text class="py-8 text-center">{{ $this->emptyMessage }}</flux:text>
         @endforelse
 
         <flux:pagination :paginator="$this->reports" />
@@ -199,7 +319,7 @@ new #[Title('Reports')] class extends Component {
                 @empty
                     <flux:table.row>
                         <flux:table.cell colspan="7" class="py-8 text-center">
-                            {{ __('No reports match these filters.') }}
+                            {{ $this->emptyMessage }}
                         </flux:table.cell>
                     </flux:table.row>
                 @endforelse

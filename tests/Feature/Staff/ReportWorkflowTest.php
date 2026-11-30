@@ -133,7 +133,7 @@ class ReportWorkflowTest extends TestCase
             ->html();
 
         // The badge appears once in the desktop table and once in the mobile card, for the stale case only.
-        $this->assertSame(2, substr_count($html, 'No update in'));
+        $this->assertSame(2, substr_count($html, 'No update in 15 days'));
     }
 
     public function test_supervisor_list_shows_only_their_own_and_their_teams_cases(): void
@@ -776,6 +776,70 @@ class ReportWorkflowTest extends TestCase
         Livewire::test('pages::staff.reports.show', ['report' => $report])
             ->assertSee('Reopen as Investigating')
             ->assertDontSee('Move to Investigating');
+    }
+
+    public function test_the_list_shows_every_status_by_default_including_resolved_cases(): void
+    {
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        Report::factory()->assignedTo($investigator)->create(['subject' => 'Open payroll case']);
+        Report::factory()->assignedTo($investigator)->withStatus(ReportStatusEnum::RESOLVED)->create(['subject' => 'Resolved fuel case']);
+
+        $this->actingAs($investigator)
+            ->get(route('staff.reports.index'))
+            ->assertOk()
+            ->assertSee('Open payroll case')
+            ->assertSee('Resolved fuel case');
+    }
+
+    public function test_count_tiles_show_each_view_and_filter_the_list(): void
+    {
+        $investigator = User::factory()->withRole(RoleEnum::INVESTIGATOR)->create();
+        Report::factory()->assignedTo($investigator)->highPriority()->create(['subject' => 'Urgent tender case']);
+        Report::factory()->assignedTo($investigator)->create(['subject' => 'Routine payroll case', 'priority' => 1]);
+        Report::factory()->assignedTo($investigator)->withStatus(ReportStatusEnum::CLOSED)->create(['subject' => 'Closed canteen case']);
+        Report::factory()->create(['subject' => 'Someone else case']);
+
+        $this->actingAs($investigator);
+
+        $page = Livewire::test('pages::staff.reports.index');
+
+        $this->assertSame(
+            ['open' => 2, 'high' => 1, 'stale' => 0, 'finished' => 1, 'all' => 3],
+            collect($page->instance()->caseTiles)->pluck('count', 'key')->all(),
+        );
+
+        $page->assertSee(e(route('staff.reports.index', ['status' => 'open', 'priority' => '3'])), false)
+            ->call('showScope', 'high')
+            ->assertSet('status', 'open')
+            ->assertSet('priority', '3')
+            ->assertSee('Urgent tender case')
+            ->assertDontSee('Routine payroll case')
+            ->call('showScope', 'finished')
+            ->assertSee('Closed canteen case')
+            ->assertDontSee('Urgent tender case');
+    }
+
+    public function test_count_tiles_follow_the_other_filters_and_clear_filters_resets_everything(): void
+    {
+        $admin = User::factory()->withRole(RoleEnum::ADMIN)->create();
+        $exams = Department::factory()->create();
+        Report::factory()->forDepartment($exams)->create(['subject' => 'Leaked exam papers']);
+        Report::factory()->forDepartment(Department::factory()->create())->create(['subject' => 'Missing canteen stock']);
+
+        $this->actingAs($admin);
+
+        $page = Livewire::test('pages::staff.reports.index')
+            ->set('department', (string) $exams->id)
+            ->call('showScope', 'open');
+
+        $this->assertSame(1, collect($page->instance()->caseTiles)->firstWhere('key', 'open')['count']);
+
+        $page->assertSee('Clear filters')
+            ->call('clearFilters')
+            ->assertSet('department', '')
+            ->assertSet('status', '')
+            ->assertSee('Missing canteen stock')
+            ->assertDontSee('Clear filters');
     }
 
     public function test_the_stale_filter_lists_only_open_cases_without_a_recent_status_change(): void

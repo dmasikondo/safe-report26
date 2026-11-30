@@ -1,7 +1,8 @@
 <?php
 
-use App\Traits\ManagesStaffAccounts;
+use App\Enums\CaseScopeEnum;
 use App\Enums\RoleEnum;
+use App\Traits\ManagesStaffAccounts;
 use App\Models\Report;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -19,30 +20,38 @@ new #[Title('Staff profile')] class extends Component {
 
     public User $user;
 
-    /** open | high | stale | closed | all */
+    /** A CaseScopeEnum value: open | high | stale | finished | all */
     #[Url]
-    public string $cases = 'open';
-
-    private const CASE_FILTERS = ['open', 'high', 'stale', 'closed', 'all'];
+    public string $cases = 'all';
 
     public function mount(User $user): void
     {
         $this->authorize('view', $user);
 
         $this->user = $user;
-
-        if (! in_array($this->cases, self::CASE_FILTERS, true)) {
-            $this->cases = 'open';
-        }
+        $this->cases = $this->caseScope()->value;
     }
 
     public function updatedCases(): void
     {
-        if (! in_array($this->cases, self::CASE_FILTERS, true)) {
-            $this->cases = 'open';
-        }
+        $this->cases = $this->caseScope()->value;
 
         $this->resetPage();
+    }
+
+    public function showCases(string $scope): void
+    {
+        $this->cases = $scope;
+        $this->updatedCases();
+    }
+
+    /**
+     * The selected view. "closed" from older links means resolved or closed;
+     * anything unknown falls back to all cases.
+     */
+    private function caseScope(): CaseScopeEnum
+    {
+        return CaseScopeEnum::tryFrom($this->cases === 'closed' ? 'finished' : $this->cases) ?? CaseScopeEnum::ALL;
     }
 
     /**
@@ -65,49 +74,50 @@ new #[Title('Staff profile')] class extends Component {
     }
 
     /**
-     * The case filters shown as clickable tiles, each with how many cases it holds.
+     * How many assigned cases each view holds, keyed by CaseScopeEnum value.
      *
-     * @return array<string, array{label: string, count: int, empty: string}>
+     * @return array<string, int>
      */
     #[Computed]
-    public function caseFilters(): array
+    public function caseCounts(): array
     {
-        $staleDays = (int) config('safereport.stale_case_days');
+        return collect(CaseScopeEnum::cases())
+            ->mapWithKeys(fn (CaseScopeEnum $scope): array => [$scope->value => $scope->apply($this->assignedCases())->count()])
+            ->all();
+    }
 
-        return [
-            'open' => ['label' => __('Open'), 'count' => $this->filteredCases('open')->count(), 'empty' => __('No open cases.')],
-            'high' => ['label' => __('High priority'), 'count' => $this->filteredCases('high')->count(), 'empty' => __('No open high priority cases.')],
-            'stale' => [
-                'label' => __('No update in :days days', ['days' => $staleDays]),
-                'count' => $this->filteredCases('stale')->count(),
-                'empty' => __('No open cases have gone :days days without a status change.', ['days' => $staleDays]),
-            ],
-            'closed' => ['label' => __('Resolved or closed'), 'count' => $this->filteredCases('closed')->count(), 'empty' => __('No resolved or closed cases.')],
-            'all' => ['label' => __('All'), 'count' => $this->filteredCases('all')->count(), 'empty' => __('No cases assigned.')],
-        ];
+    /**
+     * @return array<int, array{key: string, label: string, count: int, href: string, action: string, selected: bool, alertColor: ?string}>
+     */
+    #[Computed]
+    public function caseTiles(): array
+    {
+        return array_map(fn (CaseScopeEnum $scope): array => [
+            'key' => $scope->value,
+            'label' => $scope->label(),
+            'count' => $this->caseCounts[$scope->value],
+            'href' => route('staff.users.show', [$this->user, 'cases' => $scope->value]),
+            'action' => "showCases('{$scope->value}')",
+            'selected' => $this->caseScope() === $scope,
+            'alertColor' => $scope->alertColor(),
+        ], CaseScopeEnum::cases());
+    }
+
+    #[Computed]
+    public function emptyCasesMessage(): string
+    {
+        return $this->caseScope()->emptyMessage();
     }
 
     #[Computed]
     public function assignedReports(): LengthAwarePaginator
     {
-        return $this->filteredCases($this->cases)
+        return $this->caseScope()->apply($this->assignedCases())
             ->withStatusChangedAt()
             ->with('department')
             ->orderByDesc('priority')
             ->latest()
             ->paginate(10);
-    }
-
-    /**
-     * Assigned cases narrowed to one of the case filters.
-     */
-    private function filteredCases(string $filter): Builder
-    {
-        return $this->assignedCases()
-            ->when($filter === 'open', fn ($query) => $query->open())
-            ->when($filter === 'high', fn ($query) => $query->open()->highPriority())
-            ->when($filter === 'stale', fn ($query) => $query->stale())
-            ->when($filter === 'closed', fn ($query) => $query->closed());
     }
 
     /**
@@ -245,30 +255,7 @@ new #[Title('Staff profile')] class extends Component {
         <section class="flex flex-col gap-4">
             <flux:heading size="lg" level="2" id="cases">{{ __('Assigned cases') }}</flux:heading>
 
-            {{-- Filter tiles: real links (so they can be opened in a new tab), switched in place when clicked --}}
-            <nav aria-label="{{ __('Filter assigned cases') }}" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                @foreach ($this->caseFilters as $filterKey => $filter)
-                    @php($isSelected = $cases === $filterKey)
-                    <a
-                        wire:key="case-filter-{{ $filterKey }}"
-                        href="{{ route('staff.users.show', [$user, 'cases' => $filterKey]) }}"
-                        wire:click.prevent="$set('cases', '{{ $filterKey }}')"
-                        @if ($isSelected) aria-current="true" @endif
-                        @class([
-                            'flex flex-col rounded-xl border px-4 py-3 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600',
-                            'border-brand-600 bg-brand-50 ring-1 ring-brand-600 dark:bg-brand-950/30' => $isSelected,
-                            'border-zinc-200 bg-white hover:border-zinc-300 hover:shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-500' => ! $isSelected,
-                        ])
-                    >
-                        <span class="text-sm text-zinc-600 dark:text-zinc-400">{{ $filter['label'] }}</span>
-                        <span @class([
-                            'text-2xl font-semibold',
-                            'text-amber-700 dark:text-amber-300' => $filterKey === 'stale' && $filter['count'] > 0,
-                            'text-red-700 dark:text-red-300' => $filterKey === 'high' && $filter['count'] > 0,
-                        ])>{{ $filter['count'] }}</span>
-                    </a>
-                @endforeach
-            </nav>
+            <x-staff.case-filter-tiles :tiles="$this->caseTiles" :label="__('Filter assigned cases')" />
 
             {{-- Small screens: cards --}}
             <div class="flex flex-col gap-5 lg:hidden">
@@ -292,7 +279,7 @@ new #[Title('Staff profile')] class extends Component {
                         <x-list-card.detail :label="__('Received')">{{ $report->created_at->diffForHumans() }}</x-list-card.detail>
                     </x-list-card>
                 @empty
-                    <flux:text class="py-8 text-center">{{ $this->caseFilters[$cases]['empty'] ?? __('No cases to show.') }}</flux:text>
+                    <flux:text class="py-8 text-center">{{ $this->emptyCasesMessage }}</flux:text>
                 @endforelse
 
                 <flux:pagination :paginator="$this->assignedReports" />
@@ -333,7 +320,7 @@ new #[Title('Staff profile')] class extends Component {
                             </flux:table.row>
                         @empty
                             <flux:table.row>
-                                <flux:table.cell colspan="6" class="py-8 text-center">{{ $this->caseFilters[$cases]['empty'] ?? __('No cases to show.') }}</flux:table.cell>
+                                <flux:table.cell colspan="6" class="py-8 text-center">{{ $this->emptyCasesMessage }}</flux:table.cell>
                             </flux:table.row>
                         @endforelse
                     </flux:table.rows>

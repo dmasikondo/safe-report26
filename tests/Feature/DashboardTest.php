@@ -236,14 +236,14 @@ class DashboardTest extends TestCase
 
         $this->actingAs(User::factory()->withRole(RoleEnum::ADMIN)->create());
         Livewire::test('pages::dashboard')
-            ->assertSee(route('staff.reports.index'), false)
-            ->assertSee(route('staff.reports.index', ['assignment' => 'unassigned']), false)
-            ->assertSee(route('staff.reports.index', ['priority' => 3]), false)
+            ->assertSee(route('staff.reports.index', ['status' => 'open']), false)
+            ->assertSee(e(route('staff.reports.index', ['status' => 'open', 'assignment' => 'unassigned'])), false)
+            ->assertSee(e(route('staff.reports.index', ['status' => 'open', 'priority' => 3])), false)
             ->assertSee(route('staff.reports.index', ['status' => 'stale']), false);
 
         $this->actingAs(User::factory()->withRole(RoleEnum::SUPERVISOR)->create());
         Livewire::test('pages::dashboard')
-            ->assertSee(route('staff.reports.index', ['assignment' => 'mine']), false);
+            ->assertSee(e(route('staff.reports.index', ['status' => 'open', 'assignment' => 'mine'])), false);
 
         $this->actingAs(User::factory()->withRole(RoleEnum::INVESTIGATOR)->create());
         Livewire::test('pages::dashboard')
