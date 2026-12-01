@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Report;
+use App\Notifications\Concerns\DeliversInAppImmediately;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -17,7 +18,7 @@ use Illuminate\Notifications\Notification;
  */
 class SensitiveReportReceivedNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use DeliversInAppImmediately, Queueable;
 
     public const SEXUAL_HARASSMENT = 'sexual_harassment';
 

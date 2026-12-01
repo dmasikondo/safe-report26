@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Concerns\DeliversInAppImmediately;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -18,7 +19,7 @@ use Illuminate\Notifications\Notification;
  */
 class IntegrityCheckNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use DeliversInAppImmediately, Queueable;
 
     /** Problems listed in the email; the rest are counted. */
     private const LISTED_PROBLEMS = 10;

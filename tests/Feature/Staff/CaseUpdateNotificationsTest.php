@@ -8,9 +8,11 @@ use App\Enums\RoleEnum;
 use App\Events\CaseUpdated;
 use App\Models\Report;
 use App\Models\User;
+use App\Notifications\CaseAssignedNotification;
 use App\Notifications\CaseStatusChangedNotification;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -88,6 +90,26 @@ class CaseUpdateNotificationsTest extends TestCase
         $unassigned->transitionTo(ReportStatusEnum::CLOSED, $supervisor, 'Outside our remit.');
 
         Notification::assertNothingSent();
+    }
+
+    public function test_the_in_app_assignment_notice_is_stored_at_once_while_the_email_waits_for_the_queue(): void
+    {
+        config(['queue.default' => 'database']);
+        [$supervisor, $investigator] = $this->team();
+        $report = Report::factory()->withStatus(ReportStatusEnum::RECEIVED)->create();
+
+        $report->assignTo($investigator, $supervisor);
+
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $investigator->id,
+            'type' => CaseAssignedNotification::class,
+        ]);
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertDatabaseCount('jobs', 1);
+        $this->assertStringContainsString(
+            'CaseAssignedNotification',
+            DB::table('jobs')->value('payload'),
+        );
     }
 
     /**

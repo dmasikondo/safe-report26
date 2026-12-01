@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Enums\ReportStatusEnum;
 use App\Models\Report;
 use App\Models\ReportActivity;
+use App\Notifications\Concerns\DeliversInAppImmediately;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -19,7 +20,7 @@ use Illuminate\Notifications\Notification;
  */
 class CaseStatusChangedNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use DeliversInAppImmediately, Queueable;
 
     public function __construct(
         public Report $report,
