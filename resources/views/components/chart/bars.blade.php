@@ -7,7 +7,7 @@
 
     Horizontal bars, one row per item, with the value at each bar's tip.
     One series draws one bar per row; two or more draw grouped bars (e.g.
-    received and resolved) with a legend. Rows with an href are links.
+    new reports and resolved) with a legend. Rows with an href are links.
 --}}
 @props([
     'title',

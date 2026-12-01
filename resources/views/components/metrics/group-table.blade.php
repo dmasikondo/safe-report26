@@ -11,7 +11,7 @@
 
 @php
     $columns = [
-        'received' => ['label' => __('Received'), 'unit' => ''],
+        'received' => ['label' => __('New reports'), 'unit' => ''],
         'finished' => ['label' => __('Resolved or closed'), 'unit' => ''],
         'resolution_rate' => ['label' => __('Resolution rate'), 'unit' => '%'],
         'days_to_resolve' => ['label' => __('Median days to resolve'), 'unit' => ''],

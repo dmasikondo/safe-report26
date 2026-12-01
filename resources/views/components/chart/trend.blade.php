@@ -1,8 +1,8 @@
 {{--
     <x-chart.trend
-        :title="__('Received and resolved')"
+        :title="__('New reports and resolved')"
         :labels="['2026-11-01' => '1 Nov', …]"
-        :series="[['name' => __('Received'), 'values' => [1, 0, …]], ['name' => __('Resolved or closed'), 'values' => […]]]"
+        :series="[['name' => __('New reports'), 'values' => [1, 0, …]], ['name' => __('Resolved or closed'), 'values' => […]]]"
     />
 
     Change over time: one 2px line per series across the period's buckets,

@@ -36,7 +36,7 @@ class MetricsExportTest extends TestCase
 
         $csv = $response->streamedContent();
         $this->assertStringContainsString('Measure,"1 – 30 Nov 2026","1 – 31 Oct 2026",Change', $csv);
-        $this->assertStringContainsString('Received,1,0,1', $csv);
+        $this->assertStringContainsString('"New reports",1,0,1', $csv);
         $this->assertStringContainsString('2026-11-18,1,0', $csv);
         $this->assertStringNotContainsString($report->subject, $csv);
         $this->assertStringNotContainsString($report->tracking_token, $csv);

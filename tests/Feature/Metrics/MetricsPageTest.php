@@ -63,7 +63,7 @@ class MetricsPageTest extends TestCase
         $page = Livewire::test('pages::staff.metrics.index')
             ->assertSee('Whole organisation')
             ->assertSee('Overview')
-            ->assertSee('Received and resolved over time');
+            ->assertSee('New reports and resolved over time');
 
         $this->assertSame(5, $page->instance()->scope->caseMetrics()->received());
 

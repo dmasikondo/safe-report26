@@ -16,7 +16,7 @@
 <div class="flex flex-col gap-4">
     <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <x-metrics.stat
-            :label="__('Received')"
+            :label="__('New reports')"
             metric="received"
             :comparison="$metrics->compare('received')"
             :href="$scope->reportsUrl()"
@@ -33,7 +33,7 @@
             metric="resolution_rate"
             unit="%"
             :comparison="$metrics->compare('resolution_rate')"
-            :hint="__('Resolved or closed as a share of received in the period.')"
+            :hint="__('Resolved or closed as a share of new reports in the period.')"
         />
         <x-metrics.stat
             :label="__('Median days to resolve')"
@@ -65,14 +65,14 @@
 
     <flux:card>
         <x-chart.trend
-            :title="__('Received and resolved over time')"
+            :title="__('New reports and resolved over time')"
             :description="__('Per :unit', ['unit' => match ($scope->period->granularity()) { 'day' => __('day'), 'week' => __('week'), 'month' => __('month') }])"
             :labels="$trend['labels']"
             :series="[
-                ['name' => __('Received'), 'values' => $trend['received']],
+                ['name' => __('New reports'), 'values' => $trend['received']],
                 ['name' => __('Resolved or closed'), 'values' => $trend['finished']],
             ]"
-            :empty-message="__('No cases were received or resolved in this period.')"
+            :empty-message="__('No new reports and nothing resolved in this period.')"
         />
     </flux:card>
 </div>

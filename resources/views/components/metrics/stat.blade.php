@@ -1,5 +1,5 @@
 {{--
-    <x-metrics.stat :label="__('Received')" metric="received" :comparison="$metrics->compare('received')" />
+    <x-metrics.stat :label="__('New reports')" metric="received" :comparison="$metrics->compare('received')" />
     <x-metrics.stat :label="__('Open now')" :value="12" :href="…" />
 
     A headline number. With a comparison (CaseMetrics::compare()) it also

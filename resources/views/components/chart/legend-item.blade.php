@@ -1,5 +1,5 @@
 {{--
-    <x-chart.legend-item :slot-number="1" :label="__('Received')" shape="line" />
+    <x-chart.legend-item :slot-number="1" :label="__('New reports')" shape="line" />
 
     One legend entry: a coloured key beside text in the normal text colour, so
     identity never depends on coloured text.

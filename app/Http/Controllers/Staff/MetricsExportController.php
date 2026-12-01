@@ -62,7 +62,7 @@ class MetricsExportController extends Controller
     private function overviewRows(CaseMetrics $metrics): array
     {
         $labels = [
-            'received' => __('Received'),
+            'received' => __('New reports'),
             'finished' => __('Resolved or closed'),
             'resolution_rate' => __('Resolution rate (%)'),
             'days_to_resolve' => __('Median days to resolve'),
@@ -85,7 +85,7 @@ class MetricsExportController extends Controller
 
         $trend = $metrics->trend();
         $rows[] = [];
-        $rows[] = [__('Starting'), __('Received'), __('Resolved or closed')];
+        $rows[] = [__('Starting'), __('New reports'), __('Resolved or closed')];
 
         foreach (array_keys($trend['labels']) as $index => $bucket) {
             $rows[] = [$bucket, $trend['received'][$index], $trend['finished'][$index]];
@@ -99,7 +99,7 @@ class MetricsExportController extends Controller
      */
     private function reportRows(CaseMetrics $metrics): array
     {
-        $rows = [[__('Breakdown'), __('Value'), __('Cases received')]];
+        $rows = [[__('Breakdown'), __('Value'), __('New reports')]];
 
         foreach (MetricDimensionEnum::cases() as $dimension) {
             foreach ($metrics->breakdown($dimension) as $row) {
@@ -116,7 +116,7 @@ class MetricsExportController extends Controller
      */
     private function groupRows(array $groups): array
     {
-        $rows = [[__('Name'), __('Details'), __('Received'), __('Resolved or closed'), __('Resolution rate (%)'), __('Median days to resolve'), __('Open now'), __('Stale now')]];
+        $rows = [[__('Name'), __('Details'), __('New reports'), __('Resolved or closed'), __('Resolution rate (%)'), __('Median days to resolve'), __('Open now'), __('Stale now')]];
 
         foreach ($groups as $group) {
             $metrics = $group['metrics'];

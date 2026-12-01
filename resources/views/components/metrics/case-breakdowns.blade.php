@@ -1,7 +1,7 @@
 {{--
     <x-metrics.case-breakdowns :scope="$this->scope" :dimensions="[MetricDimensionEnum::STATUS, MetricDimensionEnum::CATEGORY]" />
 
-    Cases received in the period broken down by each given dimension: status
+    New reports (submitted in the period) broken down by each given dimension: status
     as a donut (parts of one whole, colours fixed per status), the rest as
     bars. Every part links to the reports list showing those cases.
 --}}
@@ -13,7 +13,7 @@
 @php
     $metrics = $scope->caseMetrics();
     $statusSlots = array_flip(array_map(fn (ReportStatusEnum $status): string => $status->value, ReportStatusEnum::cases()));
-    $empty = __('No cases were received in this period.');
+    $empty = __('No new reports in this period.');
 @endphp
 
 <div class="grid gap-4 lg:grid-cols-2">
@@ -22,7 +22,7 @@
         <flux:card wire:key="breakdown-{{ $dimension->value }}">
             @if ($dimension === MetricDimensionEnum::STATUS)
                 <x-chart.donut
-                    :title="__('Received cases by current status')"
+                    :title="__('New reports by current status')"
                     :segments="array_map(fn (array $row): array => [
                         'label' => $row['label'],
                         'value' => $row['count'],
@@ -34,7 +34,7 @@
                 />
             @else
                 <x-chart.bars
-                    :title="__('Received cases by :dimension', ['dimension' => mb_strtolower($dimension->label())])"
+                    :title="__('New reports by :dimension', ['dimension' => mb_strtolower($dimension->label())])"
                     :series="[__('Cases')]"
                     :rows="array_map(fn (array $row): array => [
                         'label' => $row['label'],

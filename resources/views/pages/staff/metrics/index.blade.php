@@ -69,7 +69,7 @@ new #[Title('Metrics')] class extends Component {
     }
 
     /**
-     * Received vs resolved bars for teams or people, leaving out those with
+     * New reports vs resolved bars for teams or people, leaving out those with
      * nothing in the period (they still appear in the table).
      *
      * @param  array<int, array{label: string, href: ?string, metrics: array<string, int|float|null>}>  $rows
@@ -141,9 +141,9 @@ new #[Title('Metrics')] class extends Component {
     <details class="rounded-lg border border-zinc-200 px-4 py-2 text-sm dark:border-zinc-700 print:hidden">
         <summary class="cursor-pointer text-zinc-600 dark:text-zinc-400">{{ __('How these numbers are counted') }}</summary>
         <ul class="mt-2 list-disc space-y-1 ps-5 text-zinc-600 dark:text-zinc-400">
-            <li>{{ __('Received: reports submitted during the period.') }}</li>
+            <li>{{ __('New reports: every report submitted during the period, whatever its status now. (The status "Received" means a case handler has opened the report.)') }}</li>
             <li>{{ __('Resolved or closed: cases that moved to Resolved or Closed during the period, each counted once even if reopened.') }}</li>
-            <li>{{ __('Resolution rate: resolved or closed as a share of received in the same period, so it can pass 100% when older cases are cleared.') }}</li>
+            <li>{{ __('Resolution rate: resolved or closed as a share of new reports in the same period, so it can pass 100% when older cases are cleared.') }}</li>
             <li>{{ __('Median days: the middle value, so one very slow case does not distort it.') }}</li>
             <li>{{ __('Right now: counts as they stand today, whatever period is chosen.') }}</li>
             <li>{{ __('Green and red show whether a change or a difference from the average is good or bad for that measure.') }}</li>
@@ -182,7 +182,7 @@ new #[Title('Metrics')] class extends Component {
                 </x-metrics.section>
             @elseif ($view === 'reports')
                 <x-metrics.section
-                    :title="__('Reports received')"
+                    :title="__('New reports')"
                     :description="__('Every report submitted in the period. Select a bar or a status to open those cases.')"
                     :export="$this->exportUrl('reports')"
                 >
@@ -203,10 +203,10 @@ new #[Title('Metrics')] class extends Component {
                     @else
                         <flux:card>
                             <x-chart.bars
-                                :title="__('Received and resolved per team')"
-                                :series="[__('Received'), __('Resolved or closed')]"
+                                :title="__('New reports and resolved per team')"
+                                :series="[__('New reports'), __('Resolved or closed')]"
                                 :rows="$this->activityBars($teamRows)"
-                                :empty-message="__('No team received or resolved a case in this period.')"
+                                :empty-message="__('No team had new reports or resolved cases in this period.')"
                             />
                         </flux:card>
                         <flux:card>
@@ -282,11 +282,11 @@ new #[Title('Metrics')] class extends Component {
             >
                 <flux:card>
                     <x-chart.bars
-                        :title="__('Received and resolved per person')"
-                        :series="[__('Received'), __('Resolved or closed')]"
+                        :title="__('New reports and resolved per person')"
+                        :series="[__('New reports'), __('Resolved or closed')]"
                         :rows="$this->activityBars($memberRows)"
-                        :description="__('People with no cases received or resolved in the period are listed in the table below.')"
-                        :empty-message="__('Nobody in your team received or resolved a case in this period.')"
+                        :description="__('People with no new reports or resolved cases in the period are listed in the table below.')"
+                        :empty-message="__('Nobody in your team had new reports or resolved cases in this period.')"
                     />
                 </flux:card>
                 <flux:card>
