@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\EncryptedWithReportKey;
 use App\Enums\ReportActivityTypeEnum;
+use App\Support\Integrity\IntegrityChain;
 use Database\Factories\ReportActivityFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -31,6 +32,14 @@ class ReportActivity extends Model
             'is_automatic' => 'boolean',
             'body' => EncryptedWithReportKey::class,
         ];
+    }
+
+    /**
+     * Every activity entry is sealed into the integrity chain as it is written.
+     */
+    protected static function booted(): void
+    {
+        static::created(fn (ReportActivity $activity): IntegritySeal => app(IntegrityChain::class)->seal($activity));
     }
 
     // ── Relationships ─────────────────────────────────────────────────────

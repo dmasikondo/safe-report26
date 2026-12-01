@@ -270,8 +270,8 @@
                     [
                         'icon' => 'lock-closed',
                         'title' => 'Military-grade encryption',
-                        'what' => 'Your report and your optional contact method are encrypted with AES-256-GCM before they are saved.',
-                        'plain' => 'Encryption scrambles your words into meaningless characters, like locking them in a safe with a very long combination. Even if someone stole our database, they would see only gibberish. The "GCM" part also acts like a tamper seal: if anyone changes the scrambled data, it will refuse to unlock.',
+                        'what' => 'Your report, your optional contact method and your evidence files are encrypted with AES-256 before they are saved.',
+                        'plain' => 'Encryption scrambles your words into meaningless characters, like locking them in a safe with a very long combination. Even if someone stole our database, they would see only gibberish. Each encrypted value also carries an HMAC-SHA256 signature that acts like a tamper seal: if anyone changes the scrambled data, it will refuse to unlock.',
                     ],
                     [
                         'icon' => 'link',

@@ -35,7 +35,12 @@ This system is built for long-term sustainability, leveraging the **TALL Stack**
 ### Key Cryptographic Features
 * **Encryption at rest (implemented):** Report text, reporter contact details, staff case notes and evidence files are encrypted with AES-256 (Laravel's AES-256-CBC with an HMAC-SHA256 signature) using a dedicated key, `SAFEREPORT_ENCRYPTION_KEY`, kept separate from `APP_KEY`.
 * **Evidence protection (implemented):** Photos are re-encoded on upload to remove hidden metadata (GPS location, device model, capture time). Every evidence file gets a SHA-256 fingerprint and is stored under a random name; original filenames are never kept.
-* **SHA-256 Chained-Hash Audit Log (planned):** Each record will be cryptographically linked to the previous one, creating a mathematically verifiable, tamper-evident record of system activity. The evidence fingerprints above are the first building block.
+* **SHA-256 Chained-Hash Audit Log (implemented):** Every report submission, evidence file and case activity (status change, assignment, priority change, note) is sealed as it is written. Each seal holds an HMAC-SHA256 fingerprint of the record's content (keyed from `SAFEREPORT_ENCRYPTION_KEY`) and the SHA-256 hash of the seal before it, so changing, deleting or inserting any record or seal outside the application breaks the chain.
+  * Admins can run a check from the **Integrity** page in the staff sidebar, with an option to include evidence files. The page shows the latest result (from the page, the command line or the daily schedule), any problems with links to the affected cases, and the latest seal.
+  * `php artisan safereport:verify-integrity` checks the whole chain (`--files` also re-checks every evidence file; `--notify` emails admins). It is scheduled daily at 06:00 with `--notify`, so the server needs the Laravel scheduler running (`php artisan schedule:run` every minute).
+  * The daily email includes the latest seal's hash. Kept in admins' inboxes, these hashes are a record outside the database: anyone who rewrote the chain to hide a change would produce hashes that no longer match.
+  * Reporters receive a receipt code (the start of their submission's seal hash) on the confirmation page; the tracking page shows the same code and whether the report still matches its seal.
+  * Records that existed before the chain was introduced are sealed by the migration, so for those the chain proves they are unchanged since that date.
 
 ---
 

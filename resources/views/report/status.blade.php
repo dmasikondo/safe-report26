@@ -47,6 +47,22 @@
         <p class="mb-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">Your tracking token</p>
         <x-report.token-copy :token="$report->tracking_token" size="sm" />
         <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Keep this token safe. It's the only way to check your report.</p>
+
+        @if ($receipt)
+            <p class="mb-1.5 mt-5 text-xs font-semibold uppercase tracking-wider text-zinc-400">Receipt code</p>
+            <x-report.token-copy :token="$receipt->receiptCode()" label="receipt code" size="sm" />
+            @if ($integrity->passed())
+                <p class="mt-2 flex items-start gap-1.5 text-xs text-green-700 dark:text-green-400" data-integrity="passed">
+                    <flux:icon.check-badge variant="micro" class="mt-px size-4 shrink-0" />
+                    <span>Your report matches its seal and has not been changed since you submitted it. This code should match the one you saved.</span>
+                </p>
+            @else
+                <p class="mt-2 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400" data-integrity="failed" role="alert">
+                    <flux:icon.exclamation-triangle variant="micro" class="mt-px size-4 shrink-0" />
+                    <span>We could not confirm that your report is unchanged since you submitted it. Our administrators run this check every day and are alerted to problems.</span>
+                </p>
+            @endif
+        @endif
     </div>
 
     {{-- Report meta card --}}

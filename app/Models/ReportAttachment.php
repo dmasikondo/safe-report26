@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Integrity\IntegrityChain;
 use Database\Factories\ReportAttachmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -41,6 +42,14 @@ class ReportAttachment extends Model
         return [
             'size' => 'integer',
         ];
+    }
+
+    /**
+     * Every evidence file's fingerprint is sealed into the integrity chain as it is stored.
+     */
+    protected static function booted(): void
+    {
+        static::created(fn (ReportAttachment $attachment): IntegritySeal => app(IntegrityChain::class)->seal($attachment));
     }
 
     public function report(): BelongsTo

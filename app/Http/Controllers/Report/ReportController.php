@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreReportRequest;
 use App\Models\Department;
 use App\Models\Report;
+use App\Support\Integrity\IntegrityChain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -76,15 +77,19 @@ class ReportController extends Controller
 
     /**
      * Confirmation page shown immediately after submission.
-     * Displays the tracking token and instructs the reporter to save it.
+     * Displays the tracking token and the receipt seal, and asks the
+     * reporter to save both.
      */
-    public function submitted(string $token): View
+    public function submitted(string $token, IntegrityChain $chain): View
     {
         // We look up the report so the page can show category / subject preview.
         // We never show body content on this page to minimise re-exposure risk.
         $report = Report::where('tracking_token', $token)->firstOrFail();
 
-        return view('report.submitted', compact('report'));
+        return view('report.submitted', [
+            'report' => $report,
+            'receipt' => $chain->receiptFor($report),
+        ]);
     }
 
     /**
@@ -98,7 +103,7 @@ class ReportController extends Controller
     /**
      * Look up a report by tracking token and show its status.
      */
-    public function track(Request $request): View|RedirectResponse
+    public function track(Request $request, IntegrityChain $chain): View|RedirectResponse
     {
         $request->validate([
             'token' => ['required', 'string'],
@@ -113,6 +118,10 @@ class ReportController extends Controller
                 ->withErrors(['token' => 'No report found with that tracking token. Please check and try again.']);
         }
 
-        return view('report.status', compact('report'));
+        return view('report.status', [
+            'report' => $report,
+            'receipt' => $chain->receiptFor($report),
+            'integrity' => $chain->verifyReport($report),
+        ]);
     }
 }

@@ -5,6 +5,8 @@ use App\Enums\ReportStatusEnum;
 use App\Models\Report;
 use App\Models\ReportActivity;
 use App\Models\User;
+use App\Support\Integrity\IntegrityChain;
+use App\Support\Integrity\IntegrityCheckResult;
 use Carbon\CarbonInterface;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
@@ -520,6 +522,24 @@ new #[Title('Report')] class extends Component {
     }
 
     /**
+     * Whether the report, its evidence and its activity log still match their seals.
+     */
+    #[Computed]
+    public function integrity(): IntegrityCheckResult
+    {
+        return app(IntegrityChain::class)->verifyReport($this->report);
+    }
+
+    /**
+     * The receipt code the reporter was given, so staff can compare it if the reporter quotes theirs.
+     */
+    #[Computed]
+    public function receiptCode(): ?string
+    {
+        return app(IntegrityChain::class)->receiptFor($this->report)?->receiptCode();
+    }
+
+    /**
      * @return Collection<int, App\Models\ReportActivity>
      */
     #[Computed]
@@ -667,7 +687,29 @@ new #[Title('Report')] class extends Component {
         {{-- ── Report content & activity ─────────────────────────────── --}}
         <div class="flex flex-col gap-6 lg:col-span-2">
             <flux:card>
-                <flux:heading size="lg">{{ __('Report details') }}</flux:heading>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <flux:heading size="lg">{{ __('Report details') }}</flux:heading>
+                    @if ($this->integrity->passed())
+                        <flux:tooltip :content="__('The report, its evidence and its activity log match their seals in the tamper-evident chain. Reporter receipt code: :code', ['code' => $this->receiptCode ?? '—'])">
+                            <flux:badge size="sm" color="green" icon="check-badge" data-integrity="passed">{{ __('Sealed · unchanged') }}</flux:badge>
+                        </flux:tooltip>
+                    @else
+                        <flux:badge size="sm" color="red" icon="exclamation-triangle" data-integrity="failed">{{ __('Seal check failed') }}</flux:badge>
+                    @endif
+                </div>
+
+                @unless ($this->integrity->passed())
+                    <flux:callout variant="danger" icon="exclamation-triangle" class="mt-4">
+                        <flux:callout.heading>{{ __('This case does not match its seals') }}</flux:callout.heading>
+                        <flux:callout.text>
+                            <ul class="list-disc ps-4">
+                                @foreach ($this->integrity->problems as $problem)
+                                    <li>{{ $problem->message }}</li>
+                                @endforeach
+                            </ul>
+                        </flux:callout.text>
+                    </flux:callout>
+                @endunless
 
                 <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-2">
                     <div>

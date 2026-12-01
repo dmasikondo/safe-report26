@@ -14,6 +14,7 @@
         App\Notifications\CaseAssignedNotification::class => 'user-plus',
         App\Notifications\CaseStatusChangedNotification::class => 'arrow-path',
         App\Notifications\SensitiveReportReceivedNotification::class => 'shield-exclamation',
+        App\Notifications\IntegrityCheckNotification::class => 'link-slash',
         default => 'bell',
     };
 @endphp

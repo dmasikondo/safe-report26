@@ -22,6 +22,20 @@
             It is the only way to check the status of your report. We cannot retrieve it if lost —
             it is not linked to your identity in any way.
         </p>
+
+        @if ($receipt)
+            <div class="mt-5 border-t border-zinc-100 pt-5 dark:border-zinc-800">
+                <p class="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                    <flux:icon.link variant="micro" class="size-4" /> Your receipt code
+                </p>
+                <x-report.token-copy :token="$receipt->receiptCode()" label="receipt code" size="sm" class="mt-2" />
+                <p class="mt-3 text-sm text-zinc-500 dark:text-zinc-400">
+                    Your report was sealed into our tamper-evident record{{ $report->attachments()->exists() ? ', together with your evidence' : '' }}.
+                    Save this code with your token. When you track your report, check that the same code is shown:
+                    if anyone changed your report, the code would no longer match.
+                </p>
+            </div>
+        @endif
     </div>
 
     {{-- Report summary (no body content shown) --}}

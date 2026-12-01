@@ -49,6 +49,9 @@ Route::middleware(['auth', 'verified', 'active'])->group(function () {
 
         // Supervisor teams — superadmins and admins
         Route::livewire('teams', 'pages::staff.teams.index')->name('teams.index');
+
+        // Tamper-evident record checks — superadmins and admins
+        Route::livewire('integrity', 'pages::staff.integrity.index')->name('integrity');
     });
 });
 

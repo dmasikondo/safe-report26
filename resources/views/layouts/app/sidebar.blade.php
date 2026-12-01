@@ -69,6 +69,17 @@
                             {{ __('Teams') }}
                         </flux:sidebar.item>
                     @endcan
+
+                    @can('viewAny', App\Models\IntegritySeal::class)
+                        <flux:sidebar.item
+                            icon="shield-check"
+                            :href="route('staff.integrity')"
+                            :current="request()->routeIs('staff.integrity')"
+                            wire:navigate
+                        >
+                            {{ __('Integrity') }}
+                        </flux:sidebar.item>
+                    @endcan
                 </flux:sidebar.group>
                 @endauth
             </flux:sidebar.nav>

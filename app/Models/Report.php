@@ -7,6 +7,7 @@ use App\Enums\ReportActivityTypeEnum;
 use App\Enums\ReportCategoryEnum;
 use App\Enums\ReportStatusEnum;
 use App\Events\CaseUpdated;
+use App\Support\Integrity\IntegrityChain;
 use Carbon\CarbonInterface;
 use Database\Factories\ReportFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -121,6 +122,8 @@ class Report extends Model
                 $report->reference = self::generateUniqueReference();
             }
         });
+
+        static::created(fn (Report $report): IntegritySeal => app(IntegrityChain::class)->seal($report));
     }
 
     /**
