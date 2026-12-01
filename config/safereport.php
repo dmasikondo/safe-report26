@@ -69,6 +69,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Whistleblower policy
+    |--------------------------------------------------------------------------
+    |
+    | A link to the organisation's whistleblower policy, shown at the foot of
+    | the report form. When it is not set, the form shows no link.
+    |
+    */
+
+    'policy_url' => env('SAFEREPORT_POLICY_URL'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Stale cases
     |--------------------------------------------------------------------------
     |

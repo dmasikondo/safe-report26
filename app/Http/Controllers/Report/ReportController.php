@@ -45,7 +45,8 @@ class ReportController extends Controller
         try {
             $report = DB::transaction(function () use ($request, $category, $storeAttachment, &$storedPaths): Report {
                 $report = Report::create([
-                    ...$request->safe()->except('attachments'),
+                    ...$request->safe()->except(['attachments', 'incident_year', 'incident_month', 'incident_ongoing']),
+                    'incident_date' => $request->incidentDate(),
                     'priority' => $category->defaultPriority(),
                 ]);
 

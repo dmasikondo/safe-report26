@@ -7,10 +7,12 @@ use App\Enums\ReportStatusEnum;
 use App\Models\Department;
 use App\Models\Report;
 use App\Support\ReportEncrypter;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ReportSubmissionTest extends TestCase
@@ -98,8 +100,11 @@ class ReportSubmissionTest extends TestCase
 
     public function test_optional_fields_are_stored_when_provided(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2026-11-18 12:00'));
+
         $payload = $this->validPayload([
-            'incident_date' => 'January 2026',
+            'incident_year' => '2026',
+            'incident_month' => '1',
             'incident_location' => 'Harare CBD',
             'organisation_involved' => 'Ministry of Finance',
             'contact_hint' => 'signal:anon123',
@@ -112,6 +117,63 @@ class ReportSubmissionTest extends TestCase
         $this->assertEquals('Harare CBD', $report->incident_location);
         $this->assertEquals('Ministry of Finance', $report->organisation_involved);
         $this->assertEquals('signal:anon123', $report->contact_hint);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, string>, 1: ?string}>
+     */
+    public static function incidentDateChoices(): array
+    {
+        return [
+            'year only' => [['incident_year' => '2025'], '2025'],
+            'earlier than the listed years' => [['incident_year' => 'earlier'], 'Before 2017'],
+            'ongoing with a month and year' => [['incident_year' => '2026', 'incident_month' => '3', 'incident_ongoing' => '1'], 'March 2026 (ongoing)'],
+            'ongoing with no date' => [['incident_ongoing' => '1'], 'Ongoing'],
+            'nothing chosen' => [[], null],
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $choice
+     */
+    #[DataProvider('incidentDateChoices')]
+    public function test_the_incident_date_is_stored_as_a_month_and_year_text(array $choice, ?string $expected): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-18 12:00'));
+
+        $this->post(route('report.store'), $this->validPayload($choice))->assertSessionHasNoErrors();
+
+        $this->assertSame($expected, Report::first()->incident_date);
+    }
+
+    public function test_an_incident_month_needs_a_year_and_cannot_be_in_the_future(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-18 12:00'));
+
+        $this->post(route('report.store'), $this->validPayload(['incident_month' => '3']))
+            ->assertSessionHasErrors(['incident_month' => 'Choose a year before choosing a month.']);
+
+        $this->post(route('report.store'), $this->validPayload(['incident_year' => 'earlier', 'incident_month' => '3']))
+            ->assertSessionHasErrors('incident_month');
+
+        $this->post(route('report.store'), $this->validPayload(['incident_year' => '2026', 'incident_month' => '12']))
+            ->assertSessionHasErrors(['incident_month' => "The incident date can't be in the future."]);
+
+        $this->post(route('report.store'), $this->validPayload(['incident_year' => '2015']))
+            ->assertSessionHasErrors('incident_year');
+
+        $this->assertDatabaseCount('reports', 0);
+    }
+
+    public function test_the_form_links_the_whistleblower_policy_only_when_one_is_configured(): void
+    {
+        $this->get(route('report.create'))->assertDontSee('Whistleblower Policy');
+
+        config(['safereport.policy_url' => 'https://example.org/policy']);
+
+        $this->get(route('report.create'))
+            ->assertSee('href="https://example.org/policy"', false)
+            ->assertSee('Whistleblower Policy');
     }
 
     public function test_report_has_no_user_association(): void

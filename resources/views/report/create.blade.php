@@ -42,6 +42,13 @@
             step: {{ $errors->any() ? 2 : 1 }},
             totalSteps: 3,
             selectedCategory: '{{ old('category') }}',
+            subject: @js((string) old('subject')),
+            body: @js((string) old('body')),
+            incidentYear: @js((string) old('incident_year')),
+            incidentMonth: @js((string) old('incident_month')),
+            incidentOngoing: @js((bool) old('incident_ongoing')),
+            monthNames: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+            oldestYear: {{ min(\App\Http\Requests\StoreReportRequest::incidentYears()) }},
             categoryLabels: @js(collect(\App\Enums\ReportCategoryEnum::cases())->mapWithKeys(fn ($case) => [$case->value => $case->label()])),
             files: [],
             fileError: '',
@@ -69,12 +76,48 @@
                     }
                 });
                 window.addEventListener('pagehide', () => this.files.forEach((entry) => URL.revokeObjectURL(entry.previewUrl)));
+
+                this.$watch('selectedCategory', () => this.clearError('category'));
+                this.$watch('incidentYear', () => {
+                    if (!this.hasRealYear()) this.incidentMonth = '';
+                    this.clearError('incident_year');
+                    this.clearError('incident_month');
+                });
             },
             hasUnsavedInput() {
-                const typed = ['subject', 'body', 'incident_location', 'incident_date', 'organisation_involved', 'contact_hint']
+                const typed = ['incident_location', 'organisation_involved', 'contact_hint']
                     .some((id) => document.getElementById(id)?.value.trim());
 
-                return typed || this.files.length > 0 || this.selectedCategory !== '';
+                return typed || this.subject.trim() !== '' || this.body.trim() !== '' || this.incidentYear !== ''
+                    || this.incidentOngoing || this.files.length > 0 || this.selectedCategory !== '';
+            },
+            hasRealYear() {
+                return this.incidentYear !== '' && this.incidentYear !== 'earlier';
+            },
+            {{-- Mirrors StoreReportRequest::incidentDate() so the review shows what will be saved. --}}
+            incidentDateText() {
+                let when = null;
+                if (this.incidentYear === 'earlier') {
+                    when = 'Before ' + this.oldestYear;
+                } else if (this.hasRealYear()) {
+                    when = (this.incidentMonth ? this.monthNames[this.incidentMonth - 1] + ' ' : '') + this.incidentYear;
+                }
+
+                if (when && this.incidentOngoing) return when + ' (ongoing)';
+                if (this.incidentOngoing) return 'Ongoing';
+
+                return when;
+            },
+            isFutureMonth() {
+                const now = new Date();
+
+                return Number(this.incidentYear) === now.getFullYear() && Number(this.incidentMonth) > now.getMonth() + 1;
+            },
+            clearError(name) {
+                delete this.errors[name];
+            },
+            fieldValue(id) {
+                return document.getElementById(id)?.value.trim() || 'Not given';
             },
             addFiles(fileList) {
                 const messages = [];
@@ -219,11 +262,37 @@
                 window.scrollTo(0, 0);
                 this.$nextTick(() => document.getElementById(fieldId ?? `step-${step}-title`)?.focus({ preventScroll: !fieldId }));
             },
+            {{-- Same rules and messages as StoreReportRequest, checked before moving on so problems show next to the field. --}}
             validate() {
-                if (this.step === 1 && !this.selectedCategory) {
-                    alert('Please select a category to continue.');
+                if (this.step === 1) {
+                    if (this.selectedCategory) return true;
+
+                    this.errors = { ...this.errors, category: ['Please select a report category.'] };
+                    this.$nextTick(() => document.getElementById('step-1-title')?.focus());
                     return false;
                 }
+
+                if (this.step === 2) {
+                    const problems = {};
+                    const subject = this.subject.trim();
+                    const body = this.body.trim();
+
+                    if (subject === '') problems.subject = ['A brief subject line is required.'];
+                    else if (subject.length < 10) problems.subject = ['The subject must be at least 10 characters.'];
+
+                    if (body === '') problems.body = ['Please describe the incident.'];
+                    else if (body.length < 50) problems.body = ['Please provide more detail (at least 50 characters).'];
+
+                    if (this.isFutureMonth()) problems.incident_month = ['The incident date can\'t be in the future.'];
+
+                    this.errors = { ...this.errors, ...problems };
+                    const firstProblem = ['subject', 'body', 'incident_month'].find((field) => problems[field]);
+                    if (firstProblem) {
+                        document.getElementById(firstProblem)?.focus();
+                        return false;
+                    }
+                }
+
                 return true;
             },
         }"
@@ -297,9 +366,13 @@
                         type="text"
                         maxlength="200"
                         value="{{ old('subject') }}"
+                        x-model="subject"
+                        @input="clearError('subject')"
+                        aria-describedby="subject-count"
                         placeholder="Brief summary of what happened…"
                         class="w-full rounded-lg border @error('subject') border-red-400 dark:border-red-600 @else border-zinc-300 dark:border-zinc-700 @enderror bg-white dark:bg-zinc-800 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition"
                     />
+                    <p id="subject-count" x-show="true" style="display: none" class="mt-1 text-right text-xs tabular-nums text-zinc-500 dark:text-zinc-400" x-text="subject.length + ' / 200'"></p>
                     <x-report.field-error name="subject" />
                     <p x-show="fieldError('subject')" x-text="fieldError('subject')" style="display: none" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert"></p>
                 </div>
@@ -314,9 +387,16 @@
                         name="body"
                         rows="7"
                         maxlength="10000"
+                        x-model="body"
+                        @input="clearError('body')"
+                        aria-describedby="body-count"
                         placeholder="Describe what happened, who was involved, when, and where. Stick to facts you observed or have evidence of."
                         class="w-full rounded-lg border @error('body') border-red-400 dark:border-red-600 @else border-zinc-300 dark:border-zinc-700 @enderror bg-white dark:bg-zinc-800 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition resize-y"
                     >{{ old('body') }}</textarea>
+                    <p id="body-count" x-show="true" style="display: none" class="mt-1 flex justify-between gap-3 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                        <span x-text="body.trim().length < 50 ? 'At least 50 characters' : ''"></span>
+                        <span x-text="body.length.toLocaleString() + ' / 10,000'"></span>
+                    </p>
                     <x-report.field-error name="body" />
                     <p x-show="fieldError('body')" x-text="fieldError('body')" style="display: none" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert"></p>
                 </div>
@@ -367,22 +447,44 @@
                 </div>
 
                 <div class="mb-5 grid gap-4 sm:grid-cols-2">
-                    <div>
-                        <label for="incident_date" class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                    @php
+                        $selectClass = 'w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition disabled:cursor-not-allowed disabled:opacity-50';
+                    @endphp
+                    <fieldset>
+                        <legend class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
                             Approximate date of incident
+                        </legend>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="incident_month" class="sr-only">Month</label>
+                                <select id="incident_month" name="incident_month" x-model="incidentMonth" x-bind:disabled="!hasRealYear()" @change="clearError('incident_month')" class="{{ $selectClass }}">
+                                    <option value="">Month not sure</option>
+                                    @foreach (range(1, 12) as $month)
+                                        <option value="{{ $month }}" @selected((string) old('incident_month') === (string) $month)>{{ \Illuminate\Support\Facades\Date::create(2000, $month)->format('F') }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label for="incident_year" class="sr-only">Year</label>
+                                <select id="incident_year" name="incident_year" x-model="incidentYear" class="{{ $selectClass }}">
+                                    <option value="">Year not sure</option>
+                                    @foreach (\App\Http\Requests\StoreReportRequest::incidentYears() as $year)
+                                        <option value="{{ $year }}" @selected((string) old('incident_year') === (string) $year)>{{ $year }}</option>
+                                    @endforeach
+                                    <option value="earlier" @selected(old('incident_year') === 'earlier')>Earlier</option>
+                                </select>
+                            </div>
+                        </div>
+                        <label class="mt-2 flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+                            <input type="checkbox" name="incident_ongoing" value="1" x-model="incidentOngoing" @checked(old('incident_ongoing')) class="mt-0.5 size-4 rounded border-zinc-300 text-brand-600 focus:ring-brand-500 dark:border-zinc-600 dark:bg-zinc-800" />
+                            It is still happening or happened more than once
                         </label>
-                        <input
-                            id="incident_date"
-                            name="incident_date"
-                            type="text"
-                            maxlength="100"
-                            value="{{ old('incident_date') }}"
-                            placeholder="e.g. March 2026 or last semester"
-                            class="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition"
-                        />
-                        <x-report.field-error name="incident_date" />
-                        <p x-show="fieldError('incident_date')" x-text="fieldError('incident_date')" style="display: none" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert"></p>
-                    </div>
+                        <p class="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">A month and year is enough. Choose a year first to pick a month.</p>
+                        <x-report.field-error name="incident_year" />
+                        <x-report.field-error name="incident_month" />
+                        <p x-show="fieldError('incident_year')" x-text="fieldError('incident_year')" style="display: none" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert"></p>
+                        <p x-show="fieldError('incident_month')" x-text="fieldError('incident_month')" style="display: none" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert"></p>
+                    </fieldset>
                     <div>
                         <label for="organisation_involved" class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
                             Person or office involved
@@ -500,6 +602,7 @@
                         id="contact_hint"
                         name="contact_hint"
                         type="text"
+                        maxlength="200"
                         value="{{ old('contact_hint') }}"
                         placeholder="e.g. Signal username, encrypted email — never your real name"
                         class="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition"
@@ -563,6 +666,24 @@
                         <button type="button" class="{{ $editLink }}" x-on:click="goTo(2, 'body')" x-bind:disabled="uploading">Edit<span class="sr-only"> description</span></button>
                     </div>
                     <div class="flex items-start gap-3 px-4 py-3 bg-zinc-50 dark:bg-zinc-800/50">
+                        <span class="{{ $reviewLabel }}">When</span>
+                        <span class="text-sm text-zinc-800 dark:text-zinc-200"
+                              x-text="incidentDateText() ?? 'Not given'"></span>
+                        <button type="button" class="{{ $editLink }}" x-on:click="goTo(2, 'incident_year')" x-bind:disabled="uploading">Edit<span class="sr-only"> date of incident</span></button>
+                    </div>
+                    <div class="flex items-start gap-3 px-4 py-3">
+                        <span class="{{ $reviewLabel }}">Place</span>
+                        <span class="min-w-0 break-words text-sm text-zinc-800 dark:text-zinc-200"
+                              x-text="step === 3 ? fieldValue('incident_location') : ''"></span>
+                        <button type="button" class="{{ $editLink }}" x-on:click="goTo(2, 'incident_location')" x-bind:disabled="uploading">Edit<span class="sr-only"> specific place</span></button>
+                    </div>
+                    <div class="flex items-start gap-3 px-4 py-3 bg-zinc-50 dark:bg-zinc-800/50">
+                        <span class="{{ $reviewLabel }}">Involved</span>
+                        <span class="min-w-0 break-words text-sm text-zinc-800 dark:text-zinc-200"
+                              x-text="step === 3 ? fieldValue('organisation_involved') : ''"></span>
+                        <button type="button" class="{{ $editLink }}" x-on:click="goTo(2, 'organisation_involved')" x-bind:disabled="uploading">Edit<span class="sr-only"> person or office involved</span></button>
+                    </div>
+                    <div class="flex items-start gap-3 px-4 py-3">
                         <span class="{{ $reviewLabel }}">Evidence</span>
                         <span x-show="!files.length" class="text-sm text-zinc-800 dark:text-zinc-200">None</span>
                         <ul x-show="files.length" style="display: none" class="flex min-w-0 flex-wrap gap-3">
@@ -581,6 +702,12 @@
                             </template>
                         </ul>
                         <button type="button" class="{{ $editLink }}" x-on:click="goTo(2, 'attachments')" x-bind:disabled="uploading">Edit<span class="sr-only"> evidence</span></button>
+                    </div>
+                    <div class="flex items-start gap-3 px-4 py-3 bg-zinc-50 dark:bg-zinc-800/50">
+                        <span class="{{ $reviewLabel }}">Contact</span>
+                        <span class="min-w-0 break-words text-sm text-zinc-800 dark:text-zinc-200"
+                              x-text="step === 3 ? fieldValue('contact_hint') : ''"></span>
+                        <button type="button" class="{{ $editLink }}" x-on:click="goTo(2, 'contact_hint')" x-bind:disabled="uploading">Edit<span class="sr-only"> contact method</span></button>
                     </div>
                 </div>
 
@@ -677,8 +804,12 @@
         </div>
 
         <p class="mt-6 text-center text-xs text-zinc-400 dark:text-zinc-600">
-            Reports are handled confidentially under our
-            <a href="#" class="underline hover:text-zinc-600 dark:hover:text-zinc-400">Whistleblower Policy</a>.
+            @if (config('safereport.policy_url'))
+                Reports are handled confidentially under our
+                <a href="{{ config('safereport.policy_url') }}" target="_blank" rel="noopener noreferrer" class="underline hover:text-zinc-600 dark:hover:text-zinc-400">Whistleblower Policy</a>.
+            @else
+                Reports are handled confidentially.
+            @endif
             Retaliation against reporters is prohibited.
         </p>
 
