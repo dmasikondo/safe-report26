@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" width="100%" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+  <title id="t">Staff roles</title>
+  <desc id="d">Four roles, each including more than the last. Investigator: sees only their assigned cases, moves them forward and adds notes. Supervisor: also sees their team's cases, and can close, reopen, reassign and set priority on them. Administrator: sees every case, manages staff accounts, teams and automatic assignment, and runs integrity checks. Super administrator: everything, including creating and editing administrators.</desc>
+  <rect width="960" height="300" fill="#ffffff"/>
+
+  <g font-size="13.5" fill="#1e293b">
+    <rect x="20" y="30" width="215" height="230" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+    <text x="127" y="62" text-anchor="middle" font-size="17" font-weight="700" fill="#4c1d95">Investigator</text>
+    <text x="38" y="98">• Sees own cases</text>
+    <text x="38" y="122">• Moves cases forward</text>
+    <text x="38" y="146">• Adds notes</text>
+    <text x="38" y="170">• Downloads evidence</text>
+
+    <rect x="255" y="30" width="215" height="230" rx="14" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+    <text x="362" y="62" text-anchor="middle" font-size="17" font-weight="700" fill="#78350f">Supervisor</text>
+    <text x="273" y="98">+ Sees team's cases</text>
+    <text x="273" y="122">+ Closes and reopens</text>
+    <text x="273" y="146">+ Reassigns in team</text>
+    <text x="273" y="170">+ Sets priority</text>
+
+    <rect x="490" y="30" width="215" height="230" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+    <text x="597" y="62" text-anchor="middle" font-size="17" font-weight="700" fill="#1e3a8a">Administrator</text>
+    <text x="508" y="98">+ Sees every case</text>
+    <text x="508" y="122">+ Adds supervisors</text>
+    <text x="508" y="140">   and investigators</text>
+    <text x="508" y="164">+ Builds teams</text>
+    <text x="508" y="188">+ Automatic assignment</text>
+    <text x="508" y="212">+ Integrity checks</text>
+
+    <rect x="725" y="30" width="215" height="230" rx="14" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+    <text x="832" y="62" text-anchor="middle" font-size="17" font-weight="700" fill="#14532d">Super administrator</text>
+    <text x="743" y="98">+ Everything</text>
+    <text x="743" y="122">+ Creates and edits</text>
+    <text x="743" y="140">   administrators</text>
+  </g>
+
+  <g fill="#94a3b8" font-size="22" text-anchor="middle">
+    <text x="245" y="152">›</text>
+    <text x="480" y="152">›</text>
+    <text x="715" y="152">›</text>
+  </g>
+  <text x="480" y="288" text-anchor="middle" font-size="13" fill="#64748b">Each role includes everything to its left. Cases go to someone from their own department only with a recorded reason.</text>
+</svg>

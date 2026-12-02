@@ -33,6 +33,16 @@ class DashboardTest extends TestCase
         $response->assertOk();
     }
 
+    public function test_the_documentation_link_opens_the_configured_help_site(): void
+    {
+        config(['safereport.docs_url' => 'https://help.example.org/']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('href="https://help.example.org/"', false);
+    }
+
     public function test_admin_switches_automatic_assignment_off_and_on(): void
     {
         $this->seed(RoleSeeder::class);

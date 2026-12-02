@@ -1,0 +1,109 @@
+---
+title: Admin guide
+---
+
+[← Help home](index.md)
+
+# Admin guide
+
+This guide is for **administrators** and **super administrators**. Administrators can also do everything in [Handling cases](case-handling.md), on every case.
+
+**On this page:** [Roles](#roles-and-what-they-can-do) · [Adding staff](#adding-staff) · [Editing and deactivating accounts](#editing-and-deactivating-accounts) · [Teams](#building-teams) · [Case assignment](#case-assignment) · [Integrity checks](#integrity-checks) · [FAQ](#frequently-asked-questions)
+
+## Roles and what they can do
+
+![The four staff roles. Super administrator: everything, including creating administrators. Administrator: staff accounts, teams, automatic assignment, the Integrity page, and every case. Supervisor: their own and their team's cases, including closing, reopening and reassigning them. Investigator: only cases assigned to them; can move them forward and add notes.](assets/img/roles.svg)
+
+| | Investigator | Supervisor | Administrator | Super administrator |
+| --- | --- | --- | --- | --- |
+| Sees cases | Own | Own and team's | All | All |
+| Moves cases forward, adds notes | ✅ | ✅ | ✅ | ✅ |
+| Closes, reopens, assigns, changes priority | ❌ | Team's cases | All cases | All cases |
+| Adds staff | ❌ | ❌ | Supervisors and investigators | Any role |
+| Manages teams, automatic assignment, Integrity page | ❌ | ❌ | ✅ | ✅ |
+
+Supervisors and investigators belong to a **department**. A report about a department is kept away from staff in that department (see [Case assignment](#case-assignment)).
+
+## Adding staff
+
+1. Go to **Staff → Add staff member**.
+2. Enter their name and email, and choose a role, a department, and a supervisor for investigators.
+3. Select **Create account**. They receive an email with a link to set their own password.
+
+![The Add staff member form.](assets/screenshots/admin-add-staff.png)
+
+If the email doesn't arrive, open their profile and use the button to resend the invitation, then check the mail settings with IT (see [Mail](operations.md#mail)). Invitation emails are sent straight away, not through the queue.
+
+## Editing and deactivating accounts
+
+- **Edit** a person's name, email, role, department or supervisor from their profile. Every change is recorded in the **Account history**.
+  - Changing someone's email signs them out and sends a set-password link to the new address. The old address is told about the change.
+  - Moving someone into the department of cases they hold shows a **Possible conflict of interest** warning. You can still save, but consider reassigning those cases.
+- **Deactivate** someone who leaves or should lose access. They are signed out at once and no longer appear for new assignments. Reassign their open cases: they stay assigned until you do.
+- Limits that protect the system:
+  - Administrators can't edit or deactivate other administrators.
+  - Nobody can deactivate or delete their own account.
+  - The last active super administrator's role can't be changed.
+- Staff change their own password, two-factor authentication and passkeys under **Settings**. Only super administrators can change their own email address. Everyone else asks an administrator.
+
+## Building teams
+
+Go to **Teams** to place each investigator in a supervisor's team. A supervisor sees and manages the cases of the investigators in their team.
+
+- The page shows each team's size against a **fair share** and flags teams as **Too many**, **Too few** or **Balanced**.
+- **Team comparison** shows total, open and high-priority cases, stale cases, and resolution rate per team. Green is better than the average team and red is worse.
+- **Investigators without a supervisor** lists anyone not yet in a team, including investigators whose supervisor was deactivated.
+
+![The Teams page: summary tiles, the team comparison table and investigators without a supervisor.](assets/screenshots/admin-teams.png)
+
+## Case assignment
+
+![Case assignment: a new report is checked. Sexual harassment reports go to administrators to assign by hand. Otherwise, if automatic assignment is on, the report goes to the active investigator outside the report's department with the fewest open cases; if nobody is eligible, administrators are notified.](assets/img/case-assignment.svg)
+
+- **Automatic assignment** is set at **Settings → Case assignment** and is shown on the dashboard. When it is on, each new report goes to the active investigator **outside the report's department** with the fewest open cases.
+- **Sexual harassment reports are never assigned automatically.** Every administrator is notified, and one of you chooses a suitable handler.
+- **No eligible investigator:** if nobody outside the department is available, administrators are notified to assign the case by hand.
+- To assign by hand, filter **All Reports** by **Unassigned** (the assignment filter on the right), open the case and use the **Assignment** box. Assigning someone from the report's own department requires a written reason.
+
+![The All reports list as an administrator sees it, with the Everyone, Mine and Unassigned filter.](assets/screenshots/admin-all-reports.png)
+
+## Integrity checks
+
+Every report, evidence file and case log entry is **sealed** when it is saved. Each seal is linked to the one before it, like a chain. Changing, deleting or inserting a record anywhere outside the application, for example directly in the database, breaks the chain.
+
+![Integrity chain: each record gets a seal holding a fingerprint of its content and the hash of the previous seal. A daily check recalculates every seal and emails administrators the latest seal code, which serves as an outside record.](assets/img/integrity-chain.svg)
+
+### Running a check
+
+![The Integrity page with numbered callouts.](assets/screenshots/admin-integrity.png)
+
+1. The latest result, from the page, the daily check or the command line.
+2. **Also check the evidence files**: slower, but it re-checks every file.
+3. **Check now**.
+4. The latest seal: its number and code, as in the daily email.
+
+Open **Integrity** in the sidebar and select **Check now**. A check only reads records, so it is safe to run at any time. Tick **Also check the evidence files** to confirm every file is the one that was uploaded. This takes longer.
+
+A check also runs automatically **every day at 06:00**, and every administrator gets the result by email. **Keep these emails.** Each one holds the latest seal code, which is a record outside the database: if someone rewrote the chain to hide a change, the codes would no longer match.
+
+### When the integrity check fails
+1. **Don't try to correct the affected cases yourself.** The page lists what was found, with links to the cases involved.
+2. Tell your technical administrator straight away and share the list. The same details are in the daily email and in-app notification.
+3. Keep the daily integrity emails. Comparing their seal codes helps show **when** the change happened.
+4. IT can run `php artisan safereport:verify-integrity --files` on the server for the full list. See [Operations](operations.md#integrity-check-failed).
+
+The affected cases also show **Seal check failed** on their case page. The affected reporter's tracking page says their report could not be confirmed as unchanged.
+
+## Frequently asked questions
+
+### A new report hasn't been assigned to anyone.
+It is a sexual harassment report, automatic assignment is off, or no investigator outside its department was available. Filter **All Reports** by **Unassigned**.
+
+### Can I delete a report?
+Not from the app. Reports and case logs are permanent records, and removing one outside the app would break the integrity chain. Close the case with a reason instead.
+
+### Someone left the organisation.
+Deactivate their account, then reassign their open cases. Their past case log entries stay, under their name.
+
+### Why can't I edit another administrator?
+Only super administrators can edit or deactivate administrators.

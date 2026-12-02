@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="100%" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+  <title id="t">The integrity chain</title>
+  <desc id="d">Each saved record, whether a report, an evidence file or a case log entry, gets a seal. A seal holds a fingerprint of the record's content and the hash of the seal before it, so the seals form a chain starting from a fixed genesis value. Every day at 06:00 a check recalculates every seal and emails administrators the result with the latest seal code, which acts as a record outside the database. The reporter's receipt code is the start of their report's seal.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="960" height="360" fill="#ffffff"/>
+
+  <!-- records -->
+  <g font-size="13.5" text-anchor="middle">
+    <rect x="200" y="20" width="160" height="46" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
+    <text x="280" y="48" fill="#1e3a8a">Report</text>
+    <rect x="420" y="20" width="160" height="46" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
+    <text x="500" y="48" fill="#1e3a8a">Evidence file</text>
+    <rect x="640" y="20" width="160" height="46" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
+    <text x="720" y="48" fill="#1e3a8a">Case log entry</text>
+  </g>
+  <g stroke="#475569" stroke-width="2">
+    <line x1="280" y1="68" x2="280" y2="104" marker-end="url(#a)"/>
+    <line x1="500" y1="68" x2="500" y2="104" marker-end="url(#a)"/>
+    <line x1="720" y1="68" x2="720" y2="104" marker-end="url(#a)"/>
+  </g>
+  <text x="820" y="92" font-size="12" fill="#475569">sealed when saved</text>
+
+  <!-- genesis -->
+  <rect x="30" y="125" width="120" height="80" rx="10" fill="#f4f4f5" stroke="#71717a" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="90" y="160" text-anchor="middle" font-size="14" font-weight="600" fill="#3f3f46">Genesis</text>
+  <text x="90" y="180" text-anchor="middle" font-size="12" font-family="ui-monospace, Consolas, monospace" fill="#71717a">000…000</text>
+
+  <!-- seals -->
+  <g font-size="12.5" fill="#1e293b">
+    <rect x="200" y="108" width="160" height="114" rx="10" fill="#fefce8" stroke="#ca8a04" stroke-width="2"/>
+    <text x="280" y="132" text-anchor="middle" font-size="14" font-weight="700" fill="#713f12">Seal #1</text>
+    <text x="214" y="156">content fingerprint</text>
+    <text x="214" y="176">previous hash</text>
+    <text x="214" y="204" font-weight="600">= hash 1A2B…</text>
+
+    <rect x="420" y="108" width="160" height="114" rx="10" fill="#fefce8" stroke="#ca8a04" stroke-width="2"/>
+    <text x="500" y="132" text-anchor="middle" font-size="14" font-weight="700" fill="#713f12">Seal #2</text>
+    <text x="434" y="156">content fingerprint</text>
+    <text x="434" y="176">previous: 1A2B…</text>
+    <text x="434" y="204" font-weight="600">= hash 9F3C…</text>
+
+    <rect x="640" y="108" width="160" height="114" rx="10" fill="#fefce8" stroke="#ca8a04" stroke-width="2"/>
+    <text x="720" y="132" text-anchor="middle" font-size="14" font-weight="700" fill="#713f12">Seal #3</text>
+    <text x="654" y="156">content fingerprint</text>
+    <text x="654" y="176">previous: 9F3C…</text>
+    <text x="654" y="204" font-weight="600">= hash 77D0…</text>
+  </g>
+  <g stroke="#ca8a04" stroke-width="3">
+    <line x1="152" y1="165" x2="196" y2="165" marker-end="url(#a)"/>
+    <line x1="362" y1="165" x2="416" y2="165" marker-end="url(#a)"/>
+    <line x1="582" y1="165" x2="636" y2="165" marker-end="url(#a)"/>
+    <line x1="802" y1="165" x2="846" y2="165" marker-end="url(#a)"/>
+  </g>
+  <text x="890" y="170" text-anchor="middle" font-size="16" fill="#713f12">…</text>
+
+  <!-- receipt -->
+  <text x="280" y="246" text-anchor="middle" font-size="12" fill="#713f12">Reporter's receipt code = start of this hash</text>
+
+  <!-- daily check -->
+  <rect x="200" y="270" width="380" height="70" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="390" y="298" text-anchor="middle" font-size="14" font-weight="600" fill="#14532d">Daily check at 06:00 (or "Check now")</text>
+  <text x="390" y="320" text-anchor="middle" font-size="12.5" fill="#14532d">recalculates every seal and link</text>
+  <line x1="582" y1="305" x2="636" y2="305" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="640" y="270" width="290" height="70" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+  <text x="785" y="298" text-anchor="middle" font-size="14" font-weight="600" fill="#1e3a8a">Email to administrators</text>
+  <text x="785" y="320" text-anchor="middle" font-size="12.5" fill="#1e3a8a">latest seal code = outside record</text>
+</svg>

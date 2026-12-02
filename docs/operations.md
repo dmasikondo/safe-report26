@@ -1,0 +1,156 @@
+---
+title: Installation and operations
+---
+
+[← Help home](index.md)
+
+# Installation and operations
+
+This guide is for the **IT staff** who install and run Safe Report26. The [README](https://github.com/dmasikondo/safe-report26#readme) has the full installation steps. This page covers what keeps a live installation healthy, and how to fix common problems.
+
+**On this page:** [Requirements](#requirements) · [Installing](#installing) · [Encryption key](#back-up-the-encryption-key) · [Queue worker and scheduler](#queue-worker-and-scheduler) · [Mail](#mail) · [Settings](#settings) · [Updating](#updating) · [Moving servers](#moving-to-another-server) · [Troubleshooting](#troubleshooting)
+
+## Requirements
+
+- PHP 8.3 or higher, Composer, Node.js and npm
+- PostgreSQL 15 or higher
+- An SMTP mail account for staff invitations and notifications
+- Optional: a Tor hidden service in front of the site, for reporters who want the strongest anonymity
+
+## Installing
+
+In short (see the [README](https://github.com/dmasikondo/safe-report26#readme) for details):
+
+```bash
+git clone https://github.com/dmasikondo/safe-report26.git
+cd safe-report26
+composer install && npm install
+cp .env.example .env
+php artisan key:generate
+php artisan safereport:key        # report encryption key, back it up!
+# edit .env: database, mail, SAFEREPORT_ADMIN_EMAIL
+php artisan migrate --seed        # roles, superadmin, departments
+npm run build
+```
+
+The seeder creates the first super administrator from `SAFEREPORT_ADMIN_EMAIL` and `SAFEREPORT_ADMIN_PASSWORD`. If no password is set, a random one is printed **once**, so copy it then.
+
+## Back up the encryption key
+
+`SAFEREPORT_ENCRYPTION_KEY` in `.env` encrypts every report and evidence file.
+
+- **Keep a copy away from the server,** for example in an offline password manager or a sealed envelope in a safe.
+- If it is lost, every report and evidence file is **permanently unreadable**. Nobody can recover them.
+- `php artisan safereport:key` refuses to replace a key that is already set. Never work around this on a live system.
+- Back up the database **and** `storage/app/private/reports` (the encrypted evidence files) together.
+
+## Queue worker and scheduler
+
+Production needs two background processes. Without them, things fail quietly.
+
+| Process | What breaks without it |
+| --- | --- |
+| **Queue worker** (`php artisan queue:work`) | Notification **emails** are never sent: case assigned, status changed, manual assignment needed, integrity results. In-app notifications still appear, but emails pile up in the `jobs` table. |
+| **Scheduler** (`php artisan schedule:run` every minute) | The daily 06:00 integrity check and its email to administrators never run. |
+
+**Queue worker with Supervisor** (Linux), e.g. `/etc/supervisor/conf.d/safereport-worker.conf`:
+
+```ini
+[program:safereport-worker]
+command=php /var/www/safe-report26/artisan queue:work --sleep=3 --tries=3 --max-time=3600
+user=www-data
+autostart=true
+autorestart=true
+stopwaitsecs=3600
+stdout_logfile=/var/www/safe-report26/storage/logs/worker.log
+```
+
+**Scheduler with cron** (`crontab -e -u www-data`):
+
+```cron
+* * * * * cd /var/www/safe-report26 && php artisan schedule:run >> /dev/null 2>&1
+```
+
+On Windows, use Task Scheduler for `schedule:run` and a service wrapper such as NSSM for `queue:work`. For local development, `composer run dev` starts the web server, a queue listener, the log viewer and Vite together.
+
+After every deployment, run `php artisan queue:restart` so the worker loads the new code.
+
+## Mail
+
+Set the `MAIL_*` values in `.env`. Staff invitations are sent straight away, and all other notification emails go through the queue.
+
+**Gmail:** use `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, and an **app password** (Google Account → Security → App passwords; two-step verification must be on). Your normal Gmail password won't work. Errors such as `Unable to connect with STARTTLS` or `Connection closed unexpectedly` usually mean the wrong password, a blocked port, or Google refusing the sign-in.
+
+Emails that fail are kept in the `failed_jobs` table:
+
+```bash
+php artisan queue:failed         # list them
+php artisan queue:retry all      # send them again once mail works
+php artisan queue:flush          # or discard them
+```
+
+## Settings
+
+| `.env` variable | Purpose |
+| --- | --- |
+| `SAFEREPORT_ENCRYPTION_KEY` | Report encryption key (created by `php artisan safereport:key`). |
+| `SAFEREPORT_ADMIN_EMAIL`, `SAFEREPORT_ADMIN_PASSWORD` | The first super administrator, used by the seeder. |
+| `SAFEREPORT_ONION_URL` | Tor address, shown on the home page when set. |
+| `SAFEREPORT_POLICY_URL` | Link to your whistleblower policy, shown at the foot of the report form when set. |
+| `SAFEREPORT_QUICK_EXIT_URL` | Where the report form's **Quick exit** button goes (default: Google). |
+| `SAFEREPORT_STALE_CASE_DAYS` | Days without a status change before a case is marked stale (default 14). |
+| `SAFEREPORT_OUTSIDE_CONTACT` | An independent body reporters can contact instead, shown on the report form and tracking page when set. See [Your organisation](organisation.md#reporting-outside-the-organisation). |
+| `SAFEREPORT_DOCS_URL` | Where the staff sidebar's **Documentation** link goes (default: this help site). |
+
+Departments are seeded from `database/seeders/DepartmentSeeder.php`. Edit the list to suit your organisation, then run `php artisan db:seed --class=DepartmentSeeder`. It is safe to run again.
+
+## Updating
+
+```bash
+php artisan down
+git pull
+composer install --no-dev --optimize-autoloader
+npm install && npm run build
+php artisan migrate --force
+php artisan db:seed --class=DepartmentSeeder --force
+php artisan optimize
+php artisan queue:restart
+php artisan up
+```
+
+## Moving to another server
+
+Copy the original `SAFEREPORT_ENCRYPTION_KEY` into the new `.env`, along with the database and `storage/app/private/reports`. **Do not** run `php artisan safereport:key` on the new server: a new key cannot decrypt the old data.
+
+## Troubleshooting
+
+### Reporters see "Something went wrong while submitting. Please try again."
+Check `storage/logs/laravel.log`. The most common cause after an update is a **migration that hasn't been run**, e.g. `relation "integrity_chain_head" does not exist`. Run `php artisan migrate --force`. A missing or wrong `SAFEREPORT_ENCRYPTION_KEY` also stops submissions.
+
+### Staff see notifications in the app but get no emails
+The queue worker isn't running, or mail is failing. Check that rows are piling up with `SELECT count(*) FROM jobs;`, start the worker (see [above](#queue-worker-and-scheduler)), and check `php artisan queue:failed`. When a worker first starts after a long gap, it sends every waiting email at once. Run `php artisan queue:clear` first if you'd rather discard old ones.
+
+### New staff never receive their invitation
+Invitations don't use the queue, so the problem is the mail settings. Check `storage/logs/laravel.log` for the SMTP error, fix `.env`, run `php artisan config:clear`, then resend the invitation from the person's profile.
+
+### Integrity check failed
+Run the full check on the server:
+
+```bash
+php artisan safereport:verify-integrity --files
+```
+
+It lists each problem: altered, missing, unlinked or unsealed records, and changed or deleted evidence files. Don't edit records to "fix" the chain. Instead:
+
+1. Find out what changed and how: database access logs, backups, who had server access.
+2. Compare the seal codes in administrators' daily integrity emails to narrow down when it happened.
+3. Restore affected records from a backup taken before that time, if appropriate.
+
+### "Unable to locate file in Vite manifest"
+The front end hasn't been built. Run `npm run build`.
+
+### Changes to `.env` have no effect
+Configuration is cached. Run `php artisan config:clear`, or `php artisan optimize` in production, then `php artisan queue:restart`.
+
+### The scheduled integrity email stopped arriving
+Check that the cron entry exists and runs as the right user, run `php artisan schedule:list` to confirm the task, and make sure the queue worker is running, because the email itself goes through the queue.

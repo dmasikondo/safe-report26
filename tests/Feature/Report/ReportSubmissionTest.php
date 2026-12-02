@@ -176,6 +176,22 @@ class ReportSubmissionTest extends TestCase
             ->assertSee('Whistleblower Policy');
     }
 
+    public function test_the_form_and_tracking_page_show_an_outside_contact_only_when_one_is_configured(): void
+    {
+        $report = Report::factory()->create();
+        $track = fn () => $this->post(route('report.track.submit'), ['token' => $report->tracking_token]);
+
+        $this->get(route('report.create'))->assertDontSee('data-outside-contact', false);
+        $track()->assertDontSee('data-outside-contact', false);
+
+        config(['safereport.outside_contact' => 'Anti-Corruption Commission <hotline> 0800 123 456']);
+
+        $this->get(route('report.create'))
+            ->assertSee('Prefer to report outside the organisation?')
+            ->assertSee('Anti-Corruption Commission &lt;hotline&gt; 0800 123 456', false);
+        $track()->assertSee('Anti-Corruption Commission &lt;hotline&gt; 0800 123 456', false);
+    }
+
     public function test_report_has_no_user_association(): void
     {
         $this->post(route('report.store'), $this->validPayload());

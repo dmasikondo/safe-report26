@@ -812,6 +812,11 @@
             @endif
             Retaliation against reporters is prohibited.
         </p>
+        @if (config('safereport.outside_contact'))
+            <p class="mt-2 text-center text-xs text-zinc-500 dark:text-zinc-400" data-outside-contact>
+                Prefer to report outside the organisation? {{ config('safereport.outside_contact') }}
+            </p>
+        @endif
 
     </form>
 </div>

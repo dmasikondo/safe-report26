@@ -163,6 +163,12 @@
         </p>
     </div>
 
+    @if (config('safereport.outside_contact'))
+        <p class="mt-4 text-xs text-zinc-500 dark:text-zinc-400" data-outside-contact>
+            Prefer to report outside the organisation? {{ config('safereport.outside_contact') }}
+        </p>
+    @endif
+
     {{-- Actions --}}
     <div class="mt-8 flex flex-col gap-3 sm:flex-row">
         <flux:button :href="route('report.track')" variant="ghost" class="w-full sm:w-auto">

@@ -81,6 +81,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Outside contact
+    |--------------------------------------------------------------------------
+    |
+    | An independent body reporters can turn to if they do not trust the
+    | organisation's own channels, e.g. "Anti-Corruption Commission hotline
+    | 0800 123 456". Shown on the report form and the tracking page when set.
+    |
+    */
+
+    'outside_contact' => env('SAFEREPORT_OUTSIDE_CONTACT'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Help site
+    |--------------------------------------------------------------------------
+    |
+    | The user guides and FAQ linked from the staff sidebar. Point this at
+    | your own copy if you publish adapted documentation.
+    |
+    */
+
+    'docs_url' => env('SAFEREPORT_DOCS_URL', 'https://dmasikondo.github.io/safe-report26/'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Stale cases
     |--------------------------------------------------------------------------
     |

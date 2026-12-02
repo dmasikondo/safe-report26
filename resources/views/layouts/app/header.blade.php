@@ -34,7 +34,7 @@
                     <flux:navbar.item
                         class="h-10 max-lg:hidden [&>div>svg]:size-5"
                         icon="book-open-text"
-                        href="https://github.com/dmasikondo/safe-report26#readme"
+                        :href="config('safereport.docs_url')"
                         target="_blank"
                         :label="__('Documentation')"
                     />
@@ -65,7 +65,7 @@
                 <flux:sidebar.item icon="folder-git-2" href="https://github.com/dmasikondo/safe-report26" target="_blank">
                     {{ __('Repository') }}
                 </flux:sidebar.item>
-                <flux:sidebar.item icon="book-open-text" href="https://github.com/dmasikondo/safe-report26#readme" target="_blank">
+                <flux:sidebar.item icon="book-open-text" :href="config('safereport.docs_url')" target="_blank">
                     {{ __('Documentation') }}
                 </flux:sidebar.item>
             </flux:sidebar.nav>

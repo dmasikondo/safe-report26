@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" width="100%" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+  <title id="t">Case status flow</title>
+  <desc id="d">Forward steps: Submitted, Received, Under Review, Investigating, Resolved. Any of the first four open statuses can be moved to Closed, which only a supervisor or administrator can do. A Resolved case can be reopened as Investigating, and a Closed case can be reopened as Under Review; reopening is also supervisor only. Submitted to Received happens automatically when the case is first opened; Received to Under Review happens automatically when the assigned investigator adds their first note.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/>
+    </marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0f766e"/>
+    </marker>
+  </defs>
+  <rect width="960" height="330" fill="#ffffff"/>
+
+  <!-- reopen: Resolved -> Investigating (above) -->
+  <path d="M845,92 C845,40 655,40 655,88" fill="none" stroke="#0f766e" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#g)"/>
+  <text x="750" y="40" text-anchor="middle" font-size="12.5" fill="#0f766e">reopen (supervisor)</text>
+
+  <!-- status nodes -->
+  <g font-size="15" font-weight="600" text-anchor="middle">
+    <rect x="20" y="95" width="150" height="50" rx="25" fill="#f4f4f5" stroke="#71717a" stroke-width="2"/>
+    <text x="95" y="125" fill="#27272a">Submitted</text>
+    <rect x="210" y="95" width="150" height="50" rx="25" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+    <text x="285" y="125" fill="#1e3a8a">Received</text>
+    <rect x="400" y="95" width="150" height="50" rx="25" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+    <text x="475" y="125" fill="#78350f">Under Review</text>
+    <rect x="590" y="95" width="150" height="50" rx="25" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+    <text x="665" y="125" fill="#4c1d95">Investigating</text>
+    <rect x="780" y="95" width="150" height="50" rx="25" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+    <text x="855" y="125" fill="#14532d">Resolved</text>
+  </g>
+
+  <!-- forward arrows -->
+  <g stroke="#475569" stroke-width="2.5">
+    <line x1="172" y1="120" x2="206" y2="120" marker-end="url(#a)"/>
+    <line x1="362" y1="120" x2="396" y2="120" marker-end="url(#a)"/>
+    <line x1="552" y1="120" x2="586" y2="120" marker-end="url(#a)"/>
+    <line x1="742" y1="120" x2="776" y2="120" marker-end="url(#a)"/>
+  </g>
+  <g font-size="11.5" fill="#475569" text-anchor="middle">
+    <text x="190" y="72">auto: when</text>
+    <text x="190" y="86">first opened</text>
+    <text x="380" y="72">auto: first</text>
+    <text x="380" y="86">note added</text>
+  </g>
+  <text x="860" y="168" text-anchor="middle" font-size="12" fill="#14532d">reason required</text>
+
+  <!-- Closed -->
+  <rect x="390" y="240" width="170" height="50" rx="25" fill="#e4e4e7" stroke="#3f3f46" stroke-width="2"/>
+  <text x="475" y="270" text-anchor="middle" font-size="15" font-weight="600" fill="#18181b">Closed</text>
+  <text x="475" y="310" text-anchor="middle" font-size="12" fill="#3f3f46">reason required · supervisor only</text>
+
+  <!-- to Closed -->
+  <g fill="none" stroke="#b91c1c" stroke-width="1.8" stroke-dasharray="5 4">
+    <path d="M95,147 C95,230 300,262 386,262" marker-end="url(#r)"/>
+    <path d="M285,147 C285,215 360,245 400,250" marker-end="url(#r)"/>
+    <path d="M440,147 L440,236" marker-end="url(#r)"/>
+    <path d="M665,147 C665,215 590,245 550,250" marker-end="url(#r)"/>
+  </g>
+  <text x="210" y="218" font-size="12" fill="#b91c1c">close (supervisor)</text>
+
+  <!-- reopen: Closed -> Under Review -->
+  <path d="M510,238 L510,149" fill="none" stroke="#0f766e" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#g)"/>
+  <text x="518" y="200" font-size="12" fill="#0f766e">reopen</text>
+</svg>

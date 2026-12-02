@@ -2,6 +2,8 @@
 
 > An open-source, cryptographically secure, and tamper-evident whistleblowing platform designed for low-bandwidth environments.
 
+📚 **Documentation:** user guides and FAQ for reporters, case handlers, administrators and IT staff at [dmasikondo.github.io/safe-report26](https://dmasikondo.github.io/safe-report26/).
+
 ---
 
 ## 📖 About the Project

@@ -1,0 +1,135 @@
+---
+title: Handling cases
+---
+
+[← Help home](index.md)
+
+# Handling cases
+
+This guide is for **investigators** and **supervisors**. Administrators can do everything described here on every case. See the [Admin guide](admin-guide.md) for their extra tasks.
+
+**On this page:** [Signing in](#signing-in) · [Which cases you see](#which-cases-you-see) · [Finding a case](#finding-a-case) · [The case page](#the-case-page) · [Moving a case through its stages](#moving-a-case-through-its-stages) · [Notes](#adding-notes) · [Evidence](#evidence) · [Assignment](#assigning-and-reassigning) · [Priority](#priority) · [Notifications](#notifications) · [Metrics](#metrics) · [FAQ](#frequently-asked-questions)
+
+## Signing in
+
+Your administrator creates your account, and you receive an email with a link to set your password. After signing in, go to **Settings → Security** to turn on two-factor authentication or add a passkey. Both are strongly recommended, because your account can read confidential reports.
+
+## Which cases you see
+
+| Role | Sidebar item | Cases shown |
+| --- | --- | --- |
+| Investigator | **My Cases** | Only cases assigned to you. |
+| Supervisor | **Team Cases** | Cases assigned to you or to any investigator in your team. |
+| Administrator | **All Reports** | Every case, including unassigned ones. |
+
+If a case is reassigned away from you or your team while you have it open, the page tells you and returns you to the list.
+
+## Finding a case
+
+- **Case views** (the tiles at the top of the list) give quick counts and one-click filters.
+- **Search** by case reference (e.g. `WB-7K3QXM`) or by a tracking token, if a reporter has shared theirs with you.
+- **Filter** by status, category, department and priority. Supervisors can switch between **Whole team** and **Mine**.
+- The **Stale** filter shows open cases with no status change for 14 days or more (your installation may use a different number). These cases are also marked with a clock badge.
+
+![The My cases list: count tiles at the top, filters, and a table of cases with status, time in status, priority and assignee.](assets/screenshots/staff-my-cases.png)
+
+## The case page
+
+![A case page with numbered callouts.](assets/screenshots/staff-case-page.png)
+
+1. Subject, case reference and badges for status, priority, category and stale cases.
+2. The integrity badge: **Sealed · unchanged** or **Seal check failed**.
+3. Evidence files to download.
+4. Add a note to the case log. The full history is listed underneath.
+5. **Status**: the moves you are allowed to make, and the reason box.
+6. **Assignment**: supervisors and admins can change it here.
+7. **Priority**.
+
+| Section | What's there |
+| --- | --- |
+| Header | Subject, case reference, status, priority, category, a stale badge if one applies, and the assignee. |
+| **Report details** | What the reporter wrote, decrypted for you: incident date, department, place, person or office involved, contact method, and the description. A badge shows **Sealed · unchanged** or **Seal check failed**. See [Integrity](#what-does-seal-check-failed-mean). |
+| **Evidence** | Attached files, with a download button and fingerprint for each. |
+| **Case log** | Every note, status change, assignment and priority change, with who made it and when. **Internal only: never shown to the reporter.** |
+| **Status**, **Assignment** and **Priority** | Actions you are allowed to take. Anything you can't do is hidden or explained. |
+
+The page refreshes itself. If a colleague changes the case while you have it open, a banner tells you what changed. If you then try to act on out-of-date information, the action stops and the page shows the latest state instead.
+
+## Moving a case through its stages
+
+![Case status flow. Forward steps: Submitted, Received, Under Review, Investigating, Resolved. Any open case can be closed by a supervisor. Resolved can be reopened as Investigating, and Closed can be reopened as Under Review, both by a supervisor.](assets/img/status-flow.svg)
+
+Some changes happen automatically:
+
+- **Submitted → Received** happens the first time someone who may work the case opens it.
+- **Received → Under Review** happens when the assigned investigator adds their first note.
+
+Use the buttons in the **Status** box for everything else. Who can make each change:
+
+| Change | Assigned investigator | Supervisor of the case, or an admin |
+| --- | --- | --- |
+| Forward steps (e.g. Under Review → Investigating → Resolved) | ✅ | ✅ |
+| Close an open case | ❌ | ✅ |
+| Reopen a resolved or closed case | ❌ | ✅ |
+
+- **A reason is required** to resolve or close a case, so every finished case has a recorded outcome. For other changes it is optional. Either way, it goes into the case log.
+- Closing a case asks for confirmation, because the reporter will see it as closed.
+- The reporter's tracking page only shows the stage. Your reason and notes are never shown to them.
+
+## Adding notes
+
+Write findings, interview summaries and next steps in **Add a note** (up to 5,000 characters; **Ctrl+Enter** adds it). Notes cannot be edited or deleted once added. Like everything in the case log, they are sealed into the tamper-evident record. If you need to correct one, add a new note that does so.
+
+## Evidence
+
+Files are stored encrypted and decrypted only when you download them. Photo metadata such as GPS location and device model was removed when the file was uploaded. Each file shows the start of its SHA-256 fingerprint, so you can confirm that a copy you saved is the same file.
+
+> Handle downloaded evidence carefully. Once a file is on your computer, it is no longer protected by the platform. Delete local copies when you no longer need them.
+
+## Assigning and reassigning
+
+Supervisors (for their team's cases) and administrators (for any case) see an **Assignment** box.
+
+- Choose an active investigator or supervisor and select **Save assignment**. Choosing **Unassigned** returns the case to the pool, which only administrators can see.
+- **Same-department rule:** staff from the department a report is about are hidden from the list by default. Tick **Show staff from …** to include them. Assigning one of them requires a reason, which is recorded in the case log.
+- The new assignee and their supervisor are notified. Nobody is notified about a change they made themselves.
+
+![Case assignment: a new report is checked. Sexual harassment reports go to administrators to assign by hand. Otherwise, if automatic assignment is on, the report goes to the active investigator outside the report's department with the fewest open cases; if nobody is eligible, administrators are notified.](assets/img/case-assignment.svg)
+
+## Priority
+
+Priority is **Low**, **Medium** or **High**. Sexual harassment and health and safety reports start as High, and everything else starts as Medium. Supervisors and administrators can change it in the **Priority** box, and the change is saved at once and logged.
+
+## Notifications
+
+**Notifications** in the sidebar shows a badge with your unread count. You are notified when:
+
+- a case is assigned to you, or to someone in your team (supervisors)
+- a case you are assigned to, or one in your team, changes status
+- (administrators) a report needs assigning by hand, or the integrity check fails
+
+Each notice also arrives by email. **Emails never contain report content,** only the case reference, category and priority. Select a notice or its email link to open the case.
+
+## Metrics
+
+**Metrics** shows case counts and charts for the cases you can see, over a date range you choose: new reports, cases by status, category and department, and so on. You can export each section as a CSV file.
+
+## Frequently asked questions
+
+### I was told a case was assigned to me but I can't find it.
+Check that **My Cases** isn't filtered: select **Clear filters**. If it still isn't there, the case may have been reassigned since. The case log shows who it went to.
+
+### Why can't I close this case?
+Only a supervisor or an administrator can close or reopen a case. Ask your supervisor, and record your recommendation in a note.
+
+### Why is a colleague missing from the assignment list?
+They may work in the department the report is about (tick **Show staff from …**), or their account may be inactive. Team supervisors can only assign within their own team.
+
+### What does "Seal check failed" mean?
+The report, its evidence or its case log no longer matches what was originally sealed. Something may have been changed outside the application. Don't act on the case's content until an administrator has looked into it. See [When the integrity check fails](admin-guide.md#when-the-integrity-check-fails).
+
+### Can I contact the reporter?
+Only if they left a contact method, shown under **Reporter contact (optional)**. Never try to work out who a reporter is.
+
+### I didn't get the email, but the notice is in the app.
+Emails are sent by a background worker. Tell your IT team. See [Queue worker and scheduler](operations.md#queue-worker-and-scheduler).

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 230" width="100%" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+  <title id="t">The journey of a report</title>
+  <desc id="d">Four steps. One: the reporter submits a report in three steps, with no account. Two: they save the tracking token and receipt code shown on the confirmation page. Three: staff receive, review and investigate the case. Four: the reporter checks progress on the tracking page using the token.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <rect width="960" height="230" fill="#ffffff"/>
+
+  <g>
+    <rect x="20" y="40" width="200" height="150" rx="14" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+    <circle cx="50" cy="70" r="16" fill="#3b82f6"/>
+    <text x="50" y="76" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">1</text>
+    <text x="76" y="76" font-size="17" font-weight="700" fill="#1e3a8a">Submit</text>
+    <text x="40" y="112" font-size="14" fill="#1e293b">Category → details</text>
+    <text x="40" y="134" font-size="14" fill="#1e293b">→ review and send</text>
+    <text x="40" y="168" font-size="13" fill="#475569">No account, no name</text>
+  </g>
+
+  <line x1="224" y1="115" x2="256" y2="115" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <g>
+    <rect x="260" y="40" width="200" height="150" rx="14" fill="#fefce8" stroke="#ca8a04" stroke-width="2"/>
+    <circle cx="290" cy="70" r="16" fill="#ca8a04"/>
+    <text x="290" y="76" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">2</text>
+    <text x="316" y="76" font-size="17" font-weight="700" fill="#713f12">Save both codes</text>
+    <text x="280" y="112" font-size="14" fill="#1e293b">Tracking token</text>
+    <text x="280" y="132" font-size="12" font-family="ui-monospace, Consolas, monospace" fill="#475569">AB12CD34-EF56GH78</text>
+    <text x="280" y="158" font-size="14" fill="#1e293b">Receipt code</text>
+    <text x="280" y="178" font-size="12" font-family="ui-monospace, Consolas, monospace" fill="#475569">1A2B-3C4D-5E6F-7A8B</text>
+  </g>
+
+  <line x1="464" y1="115" x2="496" y2="115" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <g>
+    <rect x="500" y="40" width="200" height="150" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+    <circle cx="530" cy="70" r="16" fill="#7c3aed"/>
+    <text x="530" y="76" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">3</text>
+    <text x="556" y="76" font-size="17" font-weight="700" fill="#4c1d95">Staff handle it</text>
+    <text x="520" y="112" font-size="14" fill="#1e293b">Received → reviewed</text>
+    <text x="520" y="134" font-size="14" fill="#1e293b">→ investigated</text>
+    <text x="520" y="168" font-size="13" fill="#475569">Notes stay internal</text>
+  </g>
+
+  <line x1="704" y1="115" x2="736" y2="115" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <g>
+    <rect x="740" y="40" width="200" height="150" rx="14" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+    <circle cx="770" cy="70" r="16" fill="#16a34a"/>
+    <text x="770" y="76" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">4</text>
+    <text x="796" y="76" font-size="17" font-weight="700" fill="#14532d">Track</text>
+    <text x="760" y="112" font-size="14" fill="#1e293b">Enter token at</text>
+    <text x="760" y="134" font-size="14" fill="#1e293b">Track a report</text>
+    <text x="760" y="168" font-size="13" fill="#475569">Stage + seal check</text>
+  </g>
+
+  <text x="480" y="220" text-anchor="middle" font-size="13" fill="#64748b">The token is the only way back to a report. It cannot be recovered if lost.</text>
+</svg>
