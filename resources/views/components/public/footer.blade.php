@@ -9,6 +9,7 @@
             <a href="{{ route('report.create') }}" class="hover:text-white">Submit a report</a>
             <a href="{{ route('report.track') }}" class="hover:text-white">Track a report</a>
             <a href="{{ route('login') }}" class="hover:text-white">Staff login</a>
+            <a href="{{ config('safereport.docs_url') }}" class="hover:text-white" rel="noopener" target="_blank">Help</a>
             <a href="https://github.com/dmasikondo/safe-report26" class="hover:text-white" rel="noopener" target="_blank">Source code</a>
         </nav>
     </div>

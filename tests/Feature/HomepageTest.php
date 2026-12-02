@@ -21,6 +21,15 @@ class HomepageTest extends TestCase
             ->assertSee('action="'.route('report.track.submit').'"', escape: false);
     }
 
+    public function test_footer_links_to_the_configured_help_site(): void
+    {
+        config(['safereport.docs_url' => 'https://help.example.org/']);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('href="https://help.example.org/"', escape: false);
+    }
+
     public function test_homepage_shows_the_configured_onion_address(): void
     {
         config(['safereport.onion_url' => 'http://safereportexampleonionaddress.onion']);
